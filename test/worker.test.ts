@@ -24,6 +24,10 @@ function webhookRequest(body: string, extraHeaders: Record<string, string> = {})
 }
 
 describe("Worker entrypoint", () => {
+  it("keeps scheduled inbox processing inert when the D1 binding is absent", async () => {
+    await expect(worker.scheduled?.({} as ScheduledController, {})).resolves.toBeUndefined();
+  });
+
   it("returns a JSON health response", async () => {
     const response = await worker.fetch(new Request("https://example.com/health"), {});
     expect(response.status).toBe(200);
