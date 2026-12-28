@@ -11,6 +11,20 @@ function makeDb(changes: number): D1Database {
   } as unknown as D1Database;
 }
 
+function makeScheduledDb(statements: string[]): D1Database {
+  return {
+    prepare: (query: string) => {
+      statements.push(query);
+      return {
+        bind: () => ({
+          run: async () => ({ success: true, meta: { changes: 0 } }),
+          all: async () => ({ success: true, results: [] }),
+        }),
+      };
+    },
+  } as unknown as D1Database;
+}
+
 function webhookRequest(body: string, extraHeaders: Record<string, string> = {}): Request {
   return new Request("https://example.com/telegram/webhook", {
     method: "POST",
@@ -24,8 +38,19 @@ function webhookRequest(body: string, extraHeaders: Record<string, string> = {})
 }
 
 describe("Worker entrypoint", () => {
-  it("keeps scheduled inbox processing inert when the D1 binding is absent", async () => {
+  it("keeps scheduled processing inert when the D1 binding is absent", async () => {
     await expect(worker.scheduled?.({} as ScheduledController, {})).resolves.toBeUndefined();
+  });
+
+  it("recovers expired outbox leases before processing the inbox", async () => {
+    const statements: string[] = [];
+    const env: Env = { DB: makeScheduledDb(statements) };
+
+    await expect(worker.scheduled?.({} as ScheduledController, env)).resolves.toBeUndefined();
+
+    expect(statements[0]).toContain("UPDATE telegram_outbox");
+    expect(statements[0]).toContain("SET status = 'unknown'");
+    expect(statements[1]).toContain("UPDATE telegram_update_inbox");
   });
 
   it("returns a JSON health response", async () => {
