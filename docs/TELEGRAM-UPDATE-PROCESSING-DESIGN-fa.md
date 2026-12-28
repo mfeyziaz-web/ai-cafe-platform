@@ -73,3 +73,16 @@
 6. کنترل دسترسی، پردازش دامنه‌ای، retention و پایش پیش از ثبت webhook واقعی تکمیل شوند.
 
 تا آن زمان این مرحله صرفاً زیرساخت staging است؛ هیچ webhook واقعی، secret، bot token یا Production deployment فعال نمی‌شود.
+
+
+## ۸. وضعیت پیاده‌سازی lease
+
+در شاخه آزمایشی، migration شماره ۳ و ماژول `src/inbox-lease.ts` اضافه شده‌اند:
+
+- claim اتمیک یک ردیف با `UPDATE ... RETURNING` و شرط eligibility تکرارشده در UPDATE؛
+- افزایش شمارنده تلاش و ثبت lease token تصادفی با زمان انقضای محدود؛
+- تکمیل، retry یا fail فقط با token جاری و lease منقضی‌نشده؛
+- خطای ذخیره‌سازی fail-closed و کد خطای محدود به شناسه‌های غیرحساس؛
+- آزمون واحد برای claim، عدم وجود ردیف، مدت lease، fencing، retry، خطای دائمی و خطای D1.
+
+این کد هنوز از webhook فراخوانی نمی‌شود و هیچ Cron پردازش inbox فعال نیست. هیچ update واقعی تا تکمیل handlerهای دامنه‌ای پردازش یا پاسخ داده نمی‌شود.
