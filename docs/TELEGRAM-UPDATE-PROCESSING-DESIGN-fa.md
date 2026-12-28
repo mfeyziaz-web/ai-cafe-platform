@@ -125,3 +125,15 @@ Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_gua
 - CI شماره ۵۴ شامل TypeScript، ۵۴ آزمون واحد و اعتبارسنجی migrationهای محلی با موفقیت تمام شد.
 
 محدودیت: آزمون staging بالا trigger و fencing SQL را مستقیم بررسی کرد؛ اجرای end-to-end خود تابع `commitInboxDomainEffects` با D1 batch واقعی و اثبات rollback چند statement هنوز انجام نشده است. بنابراین این مرحله را نباید تأیید نهایی تراکنش اتمیک تلقی کرد.
+
+
+## ۱۰. fencing ساعت پایگاه داده و آزمون rollback روی staging
+
+- migration شماره ۶، Trigger تکمیل Inbox را با ساعت SQLite یعنی `julianday('now')` می‌سنجد؛ زمان `processed_at` ورودی برنامه دیگر مبنای اعتبار lease نیست.
+- خود UPDATE تکمیل نیز فقط وقتی مجاز است که ردیف هنوز `processing` باشد، lease token با token جاری برابر باشد و lease طبق ساعت پایگاه داده منقضی نشده باشد.
+- migration شماره ۶ فقط روی D1 اختصاصی `aicafebot-staging` اعمال شد؛ Trigger جدید و ثبت migration بررسی شدند.
+- آزمون batch واقعی staging با سه statement انجام شد: درج marker در `processed_telegram_updates`، درج اثر مصنوعی در `audit_events` و تکمیل Inbox با token اشتباه. Trigger خطای `SQLITE_CONSTRAINT_TRIGGER` داد؛ بررسی پس از خطا نشان داد Inbox همچنان processing است و marker و اثر دامنه‌ای هر دو صفر ردیف دارند. این نتیجه rollback کل batch را در این سناریو تأیید می‌کند.
+- همین آزمون با lease منقضی نیز رد شد و هیچ marker یا اثر دامنه‌ای باقی نگذاشت.
+- سناریوی کنترل مثبت با lease معتبر موفق شد و marker، اثر مصنوعی و وضعیت completed در همان batch ثبت شدند.
+- تمام رکوردهای مصنوعی آزمایش پس از بررسی حذف شدند؛ شمارش نهایی برای سه جدول صفر بود.
+- این آزمون، rollback و guard در D1 staging را برای سناریوهای token اشتباه/منقضی تأیید می‌کند؛ رقابت هم‌زمان دو پردازشگر، crash recovery و اجرای end-to-end تابع TypeScript هنوز جداگانه باید آزموده شوند.
