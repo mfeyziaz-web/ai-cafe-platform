@@ -42,6 +42,20 @@ describe("D1 integration: Telegram outbox state machine", () => {
       .bind(`${prefix}%`).run();
   });
 
+  it("enforces the unique idempotency key at the D1 boundary", async () => {
+    await seed("idempotency_first");
+    const duplicate = {
+      ...message("idempotency_second"),
+      idempotencyKey: message("idempotency_first").idempotencyKey,
+    };
+    await expect(prepareOutboxMessage(db, duplicate).run()).rejects.toThrow();
+    const rows = await db.prepare(
+      "SELECT id FROM telegram_outbox WHERE idempotency_key = ?",
+    ).bind(duplicate.idempotencyKey).all<{ id: string }>();
+    expect(rows.results).toHaveLength(1);
+    expect(rows.results[0]?.id).toBe(message("idempotency_first").id);
+  });
+
   it("allows only one of two concurrent workers to claim a due message", async () => {
     const item = message("race_001");
     await seed("race_001");
