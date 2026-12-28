@@ -10,7 +10,8 @@
     "test": "vitest run",
     "check": "npm run cf:types && npm run typecheck && npm test",
     "preview": "wrangler preview",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "db:check": "wrangler d1 migrations apply aicafebot-staging --local --config wrangler.preview-migrations.jsonc"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.0.0",
