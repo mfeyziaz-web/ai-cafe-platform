@@ -29,14 +29,21 @@ describe("specialist category menu model", () => {
     const menu = buildSpecialistCategoryMenu(categories(19), [], 1);
     expect(menu.page).toBe(1);
     expect(menu.pageCount).toBe(3);
-    expect(menu.replyMarkup.inline_keyboard).toHaveLength(8);
+    expect(menu.replyMarkup.inline_keyboard).toHaveLength(9);
     expect(menu.replyMarkup.inline_keyboard[0][0].callback_data).toBe("sc1:add:category_008");
+    expect(menu.replyMarkup.inline_keyboard[8]).toEqual([
+      { text: "صفحه قبل", callback_data: "sc1:page:0" },
+      { text: "صفحه بعد", callback_data: "sc1:page:2" },
+    ]);
   });
 
   it("clamps pages beyond the last page and handles an empty category list", () => {
     const last = buildSpecialistCategoryMenu(categories(9), [], 99);
     expect(last.page).toBe(1);
-    expect(last.replyMarkup.inline_keyboard).toHaveLength(1);
+    expect(last.replyMarkup.inline_keyboard).toHaveLength(2);
+    expect(last.replyMarkup.inline_keyboard[1]).toEqual([
+      { text: "صفحه قبل", callback_data: "sc1:page:0" },
+    ]);
 
     const empty = buildSpecialistCategoryMenu([], [], 0);
     expect(empty.pageCount).toBe(1);
