@@ -78,7 +78,7 @@ async function deliverClaimed(
     "SELECT telegram_user_id FROM users WHERE id = ? AND status IN ('pending', 'active') LIMIT 1",
   ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
 
-  if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
+  if (!recipient || !/^\\d{1,32}$/.test(recipient.telegram_user_id)) {
     return fail("recipient_unavailable");
   }
 
@@ -125,7 +125,7 @@ async function deliverClaimed(
       : { status: "lease_lost", outboxId: claimed.id };
   }
 
-  const nextAttemptAt = new Date(Date.parse(now) + retryDelay).toISOString();
+  const nextAttemptAt = new Date(Date.parse(now) + (options.retryDelayMs ?? 30_000)).toISOString();
   const changed = await retryOutboxMessage(
     db, claimed.id, claimed.lease_token, nextAttemptAt, safeErrorCode(result.errorCode), { now },
   );
