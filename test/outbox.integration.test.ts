@@ -5,6 +5,7 @@ import {
   failOutboxMessage,
   markOutboxSent,
   markOutboxUnknown,
+  markExpiredOutboxMessageUnknown,
   prepareOutboxMessage,
   retryOutboxMessage,
 } from "../src/outbox";
@@ -76,21 +77,23 @@ describe("D1 integration: Telegram outbox state machine", () => {
       { now: "2026-12-28T13:00:11.000Z" },
     )).resolves.toBe(false);
 
-    const replacement = await claimNextOutboxMessage(db, {
+    await expect(claimNextOutboxMessage(db, {
       now: "2026-12-28T13:00:11.000Z",
       leaseToken: "outbox_lease_replacement",
-    });
-    expect(replacement?.id).toBe(item.id);
+    })).resolves.toBeNull();
 
     await expect(markOutboxSent(
       db, item.id, "outbox_lease_original", "12345",
       { now: "2026-12-28T13:00:12.000Z" },
     )).resolves.toBe(false);
-    await expect(markOutboxSent(
-      db, item.id, "outbox_lease_replacement", "12345",
-      { now: "2026-12-28T13:00:12.000Z" },
+    await expect(markExpiredOutboxMessageUnknown(
+      db, item.id, { now: "2026-12-28T13:00:12.000Z" },
     )).resolves.toBe(true);
-    expect(await status(item.id)).toBe("sent");
+    await expect(claimNextOutboxMessage(db, {
+      now: "2026-12-28T13:10:00.000Z",
+      leaseToken: "outbox_lease_after_expiry",
+    })).resolves.toBeNull();
+    expect(await status(item.id)).toBe("unknown");
   });
 
   it("does not automatically reclaim an ambiguous unknown delivery", async () => {
