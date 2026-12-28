@@ -87,7 +87,18 @@ export async function decideProjectModeration(
       )
   `).bind(nextStatus, now, input.projectId, input.actorUserId);
 
-  const results = await db.batch([decision, event, update]);
+  let results: D1Result[];
+  try {
+    results = await db.batch([decision, event, update]);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("UNIQUE constraint failed: project_moderation_decisions.project_id") ||
+        message.includes("UNIQUE constraint failed: project_moderation_decisions.id") ||
+        message.includes("UNIQUE constraint failed: project_events.id")) {
+      throw new Error("project_moderation_not_authorized_or_conflict");
+    }
+    throw error;
+  }
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1 ||
       results[2]?.meta.changes !== 1) {
     throw new Error("project_moderation_not_authorized_or_conflict");
