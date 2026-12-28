@@ -78,7 +78,7 @@ async function deliverClaimed(
     "SELECT telegram_user_id FROM users WHERE id = ? AND status IN ('pending', 'active') LIMIT 1",
   ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
 
-  if (!recipient || !/^\\d{1,32}$/.test(recipient.telegram_user_id)) {
+  if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
     return fail("recipient_unavailable");
   }
 
