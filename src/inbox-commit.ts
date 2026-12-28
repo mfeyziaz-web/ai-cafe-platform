@@ -9,14 +9,15 @@ export type InboxCommitResult = "committed" | "already_processed" | "lease_lost"
 
 /**
  * Commits domain effects, the idempotency marker and inbox completion in one
- * D1 batch. Domain statements are trusted application statements. The database
- * trigger makes the final completion statement fail unless the same unexpired
- * lease still owns the inbox row and the completed marker exists; D1 then rolls
- * back every preceding domain/outbox statement.
+ * D1 batch. The marker-insert trigger first proves that the supplied token owns
+ * the current unexpired inbox lease. The completion trigger then fences the
+ * same lease again using the database clock. Either guard aborts the whole
+ * batch, including every preceding domain statement.
  *
- * The lease token is temporarily retained by the completion UPDATE so the
- * trigger can compare it with the currently stored token. A final statement
- * clears it before the batch commits.
+ * The completion UPDATE intentionally targets the update_id without filtering
+ * by lease token or status. Filtering those conditions in WHERE could produce
+ * a successful zero-row UPDATE, which would not fire the database trigger and
+ * could allow preceding statements in the batch to commit.
  */
 export async function commitInboxDomainEffects(
   db: D1Database,
@@ -27,7 +28,7 @@ export async function commitInboxDomainEffects(
   if (!Number.isFinite(Date.parse(processedAt))) {
     throw new Error("invalid_inbox_processed_timestamp");
   }
-  if (!/^\d+$/.test(input.updateId)) throw new Error("invalid_inbox_update_id");
+  if (!/^\\d+$/.test(input.updateId)) throw new Error("invalid_inbox_update_id");
   if (!/^[a-zA-Z0-9_-]{16,128}$/.test(input.leaseToken)) {
     throw new Error("invalid_inbox_lease_token");
   }
@@ -37,10 +38,12 @@ export async function commitInboxDomainEffects(
 
   const marker = db.prepare(`
     INSERT INTO processed_telegram_updates (
-      update_id, status, received_at, processed_at, error_code
-    ) VALUES (?, 'completed', ?, ?, NULL)
-  `).bind(input.updateId, input.receivedAt, processedAt);
+      update_id, status, received_at, processed_at, error_code, lease_token
+    ) VALUES (?, 'completed', ?, ?, NULL, ?)
+  `).bind(input.updateId, input.receivedAt, processedAt, input.leaseToken);
 
+  // The DB trigger must evaluate this UPDATE for every existing update_id.
+  // Its OLD-row checks reject stale, expired or non-processing leases.
   const complete = db.prepare(`
     UPDATE telegram_update_inbox
     SET status = 'completed',
@@ -49,11 +52,7 @@ export async function commitInboxDomainEffects(
         next_attempt_at = NULL,
         error_code = NULL
     WHERE update_id = ?
-      AND status = 'processing'
-      AND lease_token = ?
-      AND lease_expires_at IS NOT NULL
-      AND julianday(lease_expires_at) > julianday('now')
-  `).bind(processedAt, input.leaseToken, input.updateId, input.leaseToken);
+  `).bind(processedAt, input.leaseToken, input.updateId);
 
   const clearLease = db.prepare(`
     UPDATE telegram_update_inbox
@@ -66,8 +65,7 @@ export async function commitInboxDomainEffects(
     return "committed";
   } catch {
     // A duplicate completed marker means another valid attempt committed first.
-    // In that case, finish only the inbox bookkeeping under the current lease;
-    // never replay domain effects.
+    // Retry only inbox bookkeeping; never replay domain effects.
     const existing = await db.prepare(`
       SELECT update_id
       FROM processed_telegram_updates
