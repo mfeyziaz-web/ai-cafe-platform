@@ -56,8 +56,8 @@ describe("D1 integration: specialist category preference management", () => {
   it("replaces, lists, and clears the selected categories", async () => {
     await setSpecialistCategoryPreferences(db, prefix + "specialist", [parentId, childId], now);
     expect(await listSpecialistCategoryPreferences(db, prefix + "specialist")).toEqual([
-      { categoryId: parentId, categoryName: "Parent", parentCategoryId: null },
       { categoryId: childId, categoryName: "Child", parentCategoryId: parentId },
+      { categoryId: parentId, categoryName: "Parent", parentCategoryId: null },
     ]);
 
     await setSpecialistCategoryPreferences(db, prefix + "specialist", [childId], now);
