@@ -49,7 +49,11 @@ export async function commitInboxDomainEffects(
         next_attempt_at = NULL,
         error_code = NULL
     WHERE update_id = ?
-  `).bind(processedAt, input.leaseToken, input.updateId);
+      AND status = 'processing'
+      AND lease_token = ?
+      AND lease_expires_at IS NOT NULL
+      AND julianday(lease_expires_at) > julianday('now')
+  `).bind(processedAt, input.leaseToken, input.updateId, input.leaseToken);
 
   const clearLease = db.prepare(`
     UPDATE telegram_update_inbox
@@ -88,9 +92,9 @@ export async function commitInboxDomainEffects(
         AND status = 'processing'
         AND lease_token = ?
         AND lease_expires_at IS NOT NULL
-        AND julianday(lease_expires_at) > julianday(?)
+        AND julianday(lease_expires_at) > julianday('now')
       LIMIT 1
-    `).bind(input.updateId, input.leaseToken, processedAt)
+    `).bind(input.updateId, input.leaseToken)
       .all<{ update_id: string }>();
 
     if (!current.success) throw new Error("inbox_commit_storage_error");
