@@ -28,8 +28,9 @@ describe("inbox processor foundation", () => {
 
   it("keeps malformed and unsupported updates out of completed state", async () => {
     const fail = vi.fn().mockResolvedValue(true);
+    const review = vi.fn().mockResolvedValue(true);
     const commit = vi.fn();
-    const dependencies = { fail, commit };
+    const dependencies = { fail, review, commit };
 
     const malformed = await processClaimedInboxUpdate(
       db, claimed("{bad"), { now, dependencies },
@@ -43,21 +44,25 @@ describe("inbox processor foundation", () => {
       { now, dependencies },
     );
     expect(unsupported).toEqual({
-      status: "failed", errorCode: "unsupported_update", stateChanged: true,
+      status: "needs_review", errorCode: "unsupported_update", stateChanged: true,
     });
+    expect(review).toHaveBeenCalledOnce();
     expect(commit).not.toHaveBeenCalled();
   });
 
   it("fails closed when no domain handler is configured", async () => {
     const fail = vi.fn().mockResolvedValue(true);
+    const review = vi.fn().mockResolvedValue(true);
     const commit = vi.fn();
     const result = await processClaimedInboxUpdate(
       db, claimed(JSON.stringify({ update_id: 123, message: { text: "/start" } })),
-      { now, dependencies: { fail, commit } },
+      { now, dependencies: { fail, review, commit } },
     );
     expect(result).toEqual({
-      status: "failed", errorCode: "handler_not_configured", stateChanged: true,
+      status: "needs_review", errorCode: "handler_not_configured", stateChanged: true,
     });
+    expect(review).toHaveBeenCalledOnce();
+    expect(fail).not.toHaveBeenCalled();
     expect(commit).not.toHaveBeenCalled();
   });
 
