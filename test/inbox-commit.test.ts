@@ -53,9 +53,12 @@ describe("atomic Telegram inbox commit", () => {
     expect(calls[0].batch).toHaveLength(4);
     expect(calls[0].batch?.[0]).toBe(effect);
     const completionSql = preparedSql.find((sql) => sql.includes("UPDATE telegram_update_inbox"));
-    expect(completionSql).toContain("status = 'processing'");
-    expect(completionSql).toContain("lease_token = ?");
-    expect(completionSql).toContain("julianday('now')");
+    expect(completionSql).toContain("WHERE update_id = ?");
+    expect(completionSql).not.toContain("status = 'processing'");
+    expect(completionSql).not.toContain("AND lease_token = ?");
+    expect(completionSql).not.toContain("julianday('now')");
+    const markerSql = preparedSql.find((sql) => sql.includes("INSERT INTO processed_telegram_updates"));
+    expect(markerSql).toContain("lease_token");
   });
 
   it("completes only inbox bookkeeping when the update was already committed", async () => {
