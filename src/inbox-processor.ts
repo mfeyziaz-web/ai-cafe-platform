@@ -1,6 +1,6 @@
 import type { ClaimedInboxUpdate } from "./inbox-lease";
 import { commitInboxDomainEffects, type InboxCommitResult } from "./inbox-commit";
-import { failInboxUpdate, retryInboxUpdate } from "./inbox-lease";
+import { failInboxUpdate, moveInboxUpdateToReview, retryInboxUpdate } from "./inbox-lease";
 import { classifyTelegramUpdate, type TelegramUpdateKind } from "./telegram-update";
 
 export class RetryableInboxProcessingError extends Error {
@@ -60,7 +60,7 @@ export interface ProcessInboxOptions {
 export type ProcessInboxResult =
   | { status: "committed" | "already_processed" | "lease_lost" }
   | { status: "retry_scheduled"; nextAttemptAt: string }
-  | { status: "failed"; errorCode: string; stateChanged: boolean };
+  | { status: "failed"; errorCode: string; stateChanged: boolean }\n  | { status: "needs_review"; errorCode: string; stateChanged: boolean };
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_BASE_RETRY_DELAY_MS = 5_000;
@@ -111,7 +111,7 @@ export async function processClaimedInboxUpdate(
   const dependencies: InboxProcessorDependencies = {
     commit: options.dependencies?.commit ?? commitInboxDomainEffects,
     retry: options.dependencies?.retry ?? retryInboxUpdate,
-    fail: options.dependencies?.fail ?? failInboxUpdate,
+    fail: options.dependencies?.fail ?? failInboxUpdate,\n    review: options.dependencies?.review ?? moveInboxUpdateToReview,
   };
 
   let parsed: unknown;
