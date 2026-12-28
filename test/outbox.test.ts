@@ -77,7 +77,7 @@ describe("Telegram outbox", () => {
     })).resolves.toEqual(row);
     expect(calls[0].sql).toContain("UPDATE telegram_outbox");
     expect(calls[0].sql).toContain("RETURNING id, idempotency_key");
-    expect(calls[0].values).toHaveLength(7);
+    expect(calls[0].values).toHaveLength(5);
   });
 
   it("returns null when no row is due", async () => {
