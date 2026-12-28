@@ -2,7 +2,7 @@
 
 ## هدف و محدوده
 
-این مرحله فقط قرارداد داده و عملیات ذخیره/claim/settlement را تعریف می‌کند. هنوز sender، Cron ارسال، handler دامنه‌ای، template renderer یا تماس با Telegram Bot API ساخته یا فعال نمی‌شود.
+این مرحله schema و عملیات ذخیره، claim و ثبت نتیجه ارسال را فراهم می‌کند. هنوز sender، Cron ارسال، handler دامنه‌ای، template renderer یا تماس با Telegram Bot API ساخته یا فعال نشده است.
 
 ## داده و حریم خصوصی
 
@@ -24,10 +24,26 @@
 
 1. اثر دامنه‌ای، idempotency marker و رکورد Outbox باید در یک D1 batch اتمیک ثبت شوند.
 2. D1 `db.batch([...])` در Worker binding، statementها را به‌ترتیب در یک SQLite transaction اجرا می‌کند و در صورت خطای SQL کل batch را rollback می‌کند.
-3. نکته مهم: شرطی که صفر ردیف را تغییر دهد به‌تنهایی batch را rollback نمی‌کند. بنابراین تمام statementهای اثر دامنه‌ای باید با شرط lease معتبر و نبود marker قبلی guard شوند؛ marker idempotency پس از آن‌ها درج شود و تکمیل inbox در همان batch با marker و lease جاری شرط شود. اگر نتیجه guard/marker غیرمنتظره بود، پردازشگر باید fail-closed بماند و اثر دامنه‌ای دیگری اجرا نکند.
+3. شرطی که صفر ردیف را تغییر دهد به‌تنهایی batch را rollback نمی‌کند. بنابراین تمام statementهای اثر دامنه‌ای باید با شرط lease معتبر و نبود marker قبلی guard شوند؛ marker idempotency پس از آن‌ها درج شود و تکمیل inbox در همان batch با marker و lease جاری شرط شود. اگر نتیجه guard/marker غیرمنتظره بود، پردازشگر باید fail-closed بماند و اثر دامنه‌ای دیگری اجرا نکند.
 4. تماس شبکه‌ای با Telegram خارج از transaction انجام می‌شود.
 5. پاسخ موفق قطعی → sent؛ خطای قطعی موقت → pending با backoff؛ خطای قطعی دائمی → failed؛ timeout یا قطع ارتباطی که معلوم نیست Telegram پیام را پذیرفته یا نه → unknown.
 6. Telegram Bot API برای ارسال پیام کلید idempotency عمومی تضمین‌شده ندارد؛ exactly-once قابل ادعا نیست. وضعیت unknown به رسیدگی/تطبیق کنترل‌شده نیاز دارد.
+
+## پیاده‌سازی فعلی
+
+- migration شماره ۴ جدول `telegram_outbox`، کلید idempotency یکتا و سه index برای موعد، lease و گیرنده را ایجاد می‌کند.
+- `prepareOutboxMessage` فقط یک statement پارامتری برای قرارگرفتن در batch دامنه‌ای برمی‌گرداند؛ به‌تنهایی write اجرا نمی‌کند.
+- `claimNextOutboxMessage` با UPDATE شرطی و RETURNING یک پیام را lease می‌کند.
+- عملیات sent/retry/unknown/failed فقط با lease token جاری و lease منقضی‌نشده مجازند.
+- خطاهای مبهم به `unknown` می‌روند و از retry خودکار خارج می‌شوند.
+- آزمون‌های واحد ماژول در CI اجرا شده‌اند.
+- migration روی D1 اختصاصی `aicafebot-staging` اعمال و schema، سه index، migration ledger و صفر بودن ردیف‌های Outbox بررسی شده است. یک رکورد مصنوعی staging نیز مسیر pending → sending → unknown را گذرانده و سپس حذف شده است.
+
+## محدودیت‌های باقی‌مانده
+
+- هنوز processor اتمیک Update، handlerهای دامنه‌ای، sender، Cron ارسال، backoff policy با سقف تلاش و مسیر بازبینی مدیر برای unknown/failed ساخته نشده‌اند.
+- این ماژول به Worker متصل نیست و هیچ پیام واقعی ارسال نمی‌کند.
+- تا پیش از تست رقابت، rollback، crash recovery، مجوز recipient resolution و سیاست retention، sender نباید فعال شود.
 
 ## شروط پیش از فعال‌سازی sender
 
