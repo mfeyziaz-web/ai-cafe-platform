@@ -34,7 +34,7 @@ describe("D1 integration: guarded outbox delivery", () => {
 
   it("sends a pending user's allow-listed welcome and marks it sent", async () => {
     await seed("pending");
-    const send = vi.fn(async () => ({ status: "sent" as const, messageId: "123456" }));
+    const send = vi.fn(async (_input: { chatId: string; message: { text: string } }) => ({ status: "sent" as const, messageId: "123456" }));
 
     const result = await deliverNextOutboxMessage(db, { send }, {
       now,
