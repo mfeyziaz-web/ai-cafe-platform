@@ -6,6 +6,7 @@ const stamp = "2026-12-28T20:00:00.000Z";
 const prefix = "domain_it_";
 
 async function cleanup(): Promise<void> {
+  // Never clear shared/local D1 tables: remove only rows owned by this test fixture.
   for (const table of [
     "message_file_links",
     "conversation_messages",
@@ -22,7 +23,7 @@ async function cleanup(): Promise<void> {
     "categories",
     "users",
   ]) {
-    await db.prepare(`DELETE FROM ${table} WHERE 1 = 1`).run();
+    await db.prepare(`DELETE FROM ${table} WHERE id LIKE ?`).bind(prefix + "%").run();
   }
 }
 
@@ -110,7 +111,7 @@ describe("D1 integration: archive separation and domain constraints", () => {
     expect(count?.count).toBe(1);
   });
 
-  it("allows only project archive files in project and message links", async () => {
+  it("allows only project archive files in project links, never identity archive files", async () => {
     await db.prepare(
       `INSERT INTO telegram_project_archive_files (
         id, archive_kind, owner_user_id, telegram_file_id,
