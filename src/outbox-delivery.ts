@@ -74,6 +74,13 @@ async function deliverClaimed(
       : { status: "lease_lost", outboxId: claimed.id };
   };
 
+  const markUnknown = async (errorCode: string): Promise<OutboxDeliveryResult> => {
+    const changed = await markOutboxUnknown(db, claimed.id, claimed.lease_token, errorCode, { now });
+    return changed
+      ? { status: "unknown", outboxId: claimed.id, errorCode }
+      : { status: "lease_lost", outboxId: claimed.id };
+  };
+
   const recipient = await db.prepare(
     "SELECT telegram_user_id FROM users WHERE id = ? AND status IN ('pending', 'active') LIMIT 1",
   ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
@@ -95,15 +102,15 @@ async function deliverClaimed(
   } catch {
     // A thrown network error may happen after Telegram accepted the message.
     // Mark unknown rather than retrying and risking a duplicate delivery.
-    const changed = await markOutboxUnknown(
-      db, claimed.id, claimed.lease_token, "transport_outcome_unknown", { now },
-    );
-    return changed
-      ? { status: "unknown", outboxId: claimed.id, errorCode: "transport_outcome_unknown" }
-      : { status: "lease_lost", outboxId: claimed.id };
+    return markUnknown("transport_outcome_unknown");
   }
 
   if (result.status === "sent") {
+    // A malformed receipt cannot prove whether Telegram accepted the message.
+    // Treat it as ambiguous; retrying could deliver a duplicate.
+    if (!/^\d{1,32}$/.test(result.messageId)) {
+      return markUnknown("invalid_delivery_receipt");
+    }
     const changed = await markOutboxSent(
       db, claimed.id, claimed.lease_token, result.messageId, { now },
     );
@@ -117,15 +124,11 @@ async function deliverClaimed(
   }
 
   if (result.status === "unknown") {
-    const changed = await markOutboxUnknown(
-      db, claimed.id, claimed.lease_token, safeErrorCode(result.errorCode), { now },
-    );
-    return changed
-      ? { status: "unknown", outboxId: claimed.id, errorCode: safeErrorCode(result.errorCode) }
-      : { status: "lease_lost", outboxId: claimed.id };
+    return markUnknown(safeErrorCode(result.errorCode));
   }
 
-  const nextAttemptAt = new Date(Date.parse(now) + (options.retryDelayMs ?? 30_000)).toISOString();
+  const retryDelay = options.retryDelayMs ?? 30_000;
+  const nextAttemptAt = new Date(Date.parse(now) + retryDelay).toISOString();
   const changed = await retryOutboxMessage(
     db, claimed.id, claimed.lease_token, nextAttemptAt, safeErrorCode(result.errorCode), { now },
   );

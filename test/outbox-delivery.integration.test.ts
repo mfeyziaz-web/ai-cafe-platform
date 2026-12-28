@@ -107,4 +107,28 @@ describe("D1 integration: guarded outbox delivery", () => {
     expect(result).toEqual({ status: "failed", outboxId, errorCode: "recipient_unavailable" });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("marks malformed success receipts unknown instead of risking a duplicate", async () => {
+    await seed("active");
+    const send = vi.fn(async () => ({ status: "sent" as const, messageId: "not-a-telegram-message-id" }));
+
+    const result = await deliverNextOutboxMessage(db, { send }, {
+      now,
+      leaseToken: "outbox_delivery_lease_05",
+    });
+
+    expect(result).toEqual({
+      status: "unknown",
+      outboxId,
+      errorCode: "invalid_delivery_receipt",
+    });
+    const row = await db.prepare(
+      "SELECT status, error_code, telegram_message_id FROM telegram_outbox WHERE id = ?",
+    ).bind(outboxId).first<{ status: string; error_code: string; telegram_message_id: string | null }>();
+    expect(row).toEqual({
+      status: "unknown",
+      error_code: "invalid_delivery_receipt",
+      telegram_message_id: null,
+    });
+  });
 });
