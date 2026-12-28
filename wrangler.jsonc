@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-28",
   "previews": {},
+  "preview_urls": true,
   "observability": {
     "enabled": true,
     "logs": {
