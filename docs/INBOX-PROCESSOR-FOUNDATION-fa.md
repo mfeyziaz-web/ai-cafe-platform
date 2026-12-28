@@ -4,7 +4,7 @@
 
 ## رفتار
 
-- JSON خراب، Update بدساخت، شناسه ناسازگار و نوع ناشناخته با کد ثابت و غیرحساس به وضعیت failed می‌روند؛ payload طبق سیاست عمومی ۲۴ ساعت تا زمان purge در دیتابیس فعال باقی می‌ماند.
+- JSON خراب، Update بدساخت و شناسه ناسازگار با کد ثابت و غیرحساس به وضعیت failed می‌روند. نوع Update ناشناخته یا نوع شناخته‌شده بدون handler به `needs_review` منتقل می‌شود؛ payload طبق سیاست عمومی ۲۴ ساعت تا زمان purge در دیتابیس فعال باقی می‌ماند.
 - اگر نوع Update شناخته‌شده باشد اما handler ثبت نشده باشد، با `handler_not_configured` به failed می‌رود؛ completed نمی‌شود.
 - فقط خطایی که handler صریحاً با `RetryableInboxProcessingError` اعلام کند retry می‌شود.
 - backoff نمایی از ۵ ثانیه، با سقف ۵ دقیقه و حداکثر ۵ تلاش است؛ رسیدن به سقف به failed منتهی می‌شود.
@@ -14,4 +14,4 @@
 
 ## مرزهای فعال‌سازی
 
-در این commit هیچ handler دامنه‌ای ثبت نشده است؛ بنابراین هیچ Update واقعی با این orchestrator به اثر دامنه‌ای منتهی نمی‌شود. sender تلگرام، Cron پردازش، webhook واقعی، token/secret و Production deployment خارج از محدوده‌اند. این کد زیرساخت و تست واحد است، نه مجوز فعال‌سازی پردازش واقعی.
+در این commit هیچ handler دامنه‌ای ثبت نشده است؛ بنابراین Update شناخته‌شده بدون handler به `needs_review` منتقل می‌شود و هیچ Update واقعی با این orchestrator به اثر دامنه‌ای منتهی نمی‌شود. sender تلگرام، Cron پردازش، webhook واقعی، token/secret و Production deployment خارج از محدوده‌اند. این کد زیرساخت و تست واحد است، نه مجوز فعال‌سازی پردازش واقعی.
