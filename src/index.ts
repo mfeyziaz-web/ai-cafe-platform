@@ -1,6 +1,7 @@
 import { processInboxBatch } from "./inbox-runner";
 import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
+import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
 
 export interface Env {
   DB?: D1Database;
@@ -74,7 +75,10 @@ const worker = {
 
     await processInboxBatch(env.DB, {
       maxBatchSize: 10,
-      handlers: { message: createStartRegistrationHandler(env.DB) },
+      handlers: {
+        message: createStartRegistrationHandler(env.DB),
+        callback_query: createSpecialistCategoryCallbackHandler(env.DB),
+      },
     });
   },
 
