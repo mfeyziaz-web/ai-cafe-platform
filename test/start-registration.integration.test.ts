@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
-import { claimNextInboxUpdate } from "../src/inbox-lease";
 import { processClaimedInboxUpdate } from "../src/inbox-processor";
 import { createStartRegistrationHandler } from "../src/start-registration";
 
@@ -20,21 +19,28 @@ function update(updateId: string, userId = telegramUserId) {
   };
 }
 
-async function seedInbox(updateId: string, payload: unknown): Promise<void> {
+async function seedClaimedInbox(updateId: string, payload: unknown) {
+  const leaseToken = `registration_lease_${updateId}`;
+  const leaseExpiresAt = new Date(Date.parse(baseTime) + 60_000).toISOString();
+  const payloadJson = JSON.stringify(payload);
   await db.prepare(`
     INSERT INTO telegram_update_inbox (
-      update_id, payload_json, status, received_at, attempt_count
-    ) VALUES (?, ?, 'received', ?, 0)
-  `).bind(updateId, JSON.stringify(payload), baseTime).run();
+      update_id, payload_json, status, received_at, attempt_count,
+      lease_token, lease_expires_at, last_attempt_at
+    ) VALUES (?, ?, 'processing', ?, 1, ?, ?, ?)
+  `).bind(updateId, payloadJson, baseTime, leaseToken, leaseExpiresAt, baseTime).run();
+  return {
+    update_id: updateId,
+    payload_json: payloadJson,
+    attempt_count: 1,
+    received_at: baseTime,
+    lease_token: leaseToken,
+    lease_expires_at: leaseExpiresAt,
+  };
 }
 
 async function processStart(updateId: string, payload: unknown): Promise<void> {
-  await seedInbox(updateId, payload);
-  const claimed = await claimNextInboxUpdate(db, {
-    now: baseTime,
-    leaseToken: `registration_lease_${updateId}`,
-  });
-  if (!claimed) throw new Error("registration_test_claim_missing");
+  const claimed = await seedClaimedInbox(updateId, payload);
   const handler = createStartRegistrationHandler(db, { now: () => baseTime });
   const result = await processClaimedInboxUpdate(db, claimed, {
     now: baseTime,
