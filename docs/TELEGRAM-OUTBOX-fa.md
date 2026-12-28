@@ -15,7 +15,7 @@
 ## وضعیت‌ها
 
 - pending: آماده ارسال یا موعد retry رسیده است.
-- sending: دارای lease؛ پس از انقضا قابل claim مجدد.
+- sending: دارای lease؛ پس از انقضا هرگز خودکار دوباره ارسال نمی‌شود و باید به `unknown` منتقل شود.
 - sent: پاسخ موفق قطعی Telegram ثبت شده است.
 - failed: خطای قطعی غیرقابل retry؛ بازیابی فقط از مسیر مجاز و auditشده.
 - unknown: نتیجه درخواست مبهم است؛ retry خودکار ممنوع است چون ممکن است پیام قبلاً تحویل شده باشد.
@@ -33,17 +33,19 @@
 
 - migration شماره ۴ جدول `telegram_outbox`، کلید idempotency یکتا و سه index برای موعد، lease و گیرنده را ایجاد می‌کند.
 - `prepareOutboxMessage` فقط یک statement پارامتری برای قرارگرفتن در batch دامنه‌ای برمی‌گرداند؛ به‌تنهایی write اجرا نمی‌کند.
-- `claimNextOutboxMessage` با UPDATE شرطی و RETURNING یک پیام را lease می‌کند.
+- `claimNextOutboxMessage` فقط پیام‌های `pending` موعدرسیده را با UPDATE شرطی و RETURNING lease می‌کند؛ lease منقضی‌شدهٔ `sending` هرگز دوباره claim نمی‌شود.
+- `markExpiredOutboxMessageUnknown` پس از انقضای lease، نتیجهٔ ارسال را محافظه‌کارانه `unknown` می‌کند؛ چون ممکن است Telegram پیام را دریافت کرده باشد.
 - عملیات sent/retry/unknown/failed فقط با lease token جاری و lease منقضی‌نشده مجازند.
 - خطاهای مبهم به `unknown` می‌روند و از retry خودکار خارج می‌شوند.
-- آزمون‌های واحد ماژول در CI اجرا شده‌اند.
+- آزمون‌های واحد ماژول در CI اجرا می‌شوند.
+- آزمون یکپارچه D1 محلی اکنون رقابت دو claim، fencing توکن قدیمی، تبدیل lease منقضی به `unknown` بدون ارسال مجدد، مسیر retry و موعد آن، و خارج‌ماندن وضعیت‌های unknown و failed از claim عادی را بررسی می‌کند. این آزمون‌ها از D1 محلی Vitest استفاده می‌کنند و به دیتابیس راه دور وصل نمی‌شوند.
 - migration روی D1 اختصاصی `aicafebot-staging` اعمال و schema، سه index، migration ledger و صفر بودن ردیف‌های Outbox بررسی شده است. یک رکورد مصنوعی staging نیز مسیر pending → sending → unknown را گذرانده و سپس حذف شده است.
 
 ## محدودیت‌های باقی‌مانده
 
-- هنوز processor اتمیک Update، handlerهای دامنه‌ای، sender، Cron ارسال، backoff policy با سقف تلاش و مسیر بازبینی مدیر برای unknown/failed ساخته نشده‌اند.
+- هنوز processor ارسال، handlerهای دامنه‌ای، sender، Cron ارسال، سقف تلاش و مسیر بازبینی مدیر برای unknown/failed ساخته نشده‌اند.
 - این ماژول به Worker متصل نیست و هیچ پیام واقعی ارسال نمی‌کند.
-- تا پیش از تست رقابت، rollback، crash recovery، مجوز recipient resolution و سیاست retention، sender نباید فعال شود.
+- آزمون D1 محلی هنوز جایگزین آزمون crash recovery و رفتار sender در برابر timeout واقعی Bot API نیست؛ recipient resolution و سیاست retention نیز باید تکمیل شوند.
 
 ## شروط پیش از فعال‌سازی sender
 

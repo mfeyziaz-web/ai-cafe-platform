@@ -108,22 +108,16 @@ export async function claimNextOutboxMessage(
         error_code = NULL
     WHERE id = (
       SELECT id FROM telegram_outbox
-      WHERE (status = 'pending'
-        AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?)))
-        OR (status = 'sending'
-          AND (lease_expires_at IS NULL OR julianday(lease_expires_at) <= julianday(?)))
+      WHERE status = 'pending'
+        AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?))
       ORDER BY julianday(COALESCE(next_attempt_at, created_at)), created_at
       LIMIT 1
     )
-    AND (
-      (status = 'pending'
-        AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?)))
-      OR (status = 'sending'
-        AND (lease_expires_at IS NULL OR julianday(lease_expires_at) <= julianday(?)))
-    )
+    AND status = 'pending'
+    AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?))
     RETURNING id, idempotency_key, recipient_user_id, template_key,
       payload_ref, attempt_count, lease_token, lease_expires_at
-  `).bind(token, expires, now, now, now, now, now).all<ClaimedOutboxMessage>();
+  `).bind(token, expires, now, now, now).all<ClaimedOutboxMessage>();
 
   if (!result.success) throw new Error("outbox_storage_error");
   return result.results?.[0] ?? null;
@@ -136,6 +130,25 @@ async function mutateLease(
 ): Promise<boolean> {
   const result = await db.prepare(sql).bind(...values).run();
   return changedOne(result);
+}
+
+/** Mark an expired in-flight send as ambiguous; it must never be auto-sent again. */
+export async function markExpiredOutboxMessageUnknown(
+  db: D1Database,
+  id: string,
+  options: OutboxMutationOptions = {},
+): Promise<boolean> {
+  const now = normalizedNow(options.now);
+  if (!SAFE_ID.test(id)) throw new Error("invalid_outbox_id");
+  return mutateLease(db, `
+    UPDATE telegram_outbox
+    SET status = 'unknown', error_code = 'delivery_lease_expired',
+        lease_token = NULL, lease_expires_at = NULL,
+        next_attempt_at = NULL, updated_at = ?
+    WHERE id = ? AND status = 'sending'
+      AND lease_expires_at IS NOT NULL
+      AND julianday(lease_expires_at) <= julianday(?)
+  `, [now, id, now]);
 }
 
 /** Mark delivered only after a definitive successful Telegram API response. */

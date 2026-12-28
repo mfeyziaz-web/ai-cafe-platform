@@ -4,6 +4,7 @@ import {
   failOutboxMessage,
   markOutboxSent,
   markOutboxUnknown,
+  markExpiredOutboxMessageUnknown,
   prepareOutboxMessage,
   retryOutboxMessage,
 } from "../src/outbox";
@@ -77,7 +78,7 @@ describe("Telegram outbox", () => {
     })).resolves.toEqual(row);
     expect(calls[0].sql).toContain("UPDATE telegram_outbox");
     expect(calls[0].sql).toContain("RETURNING id, idempotency_key");
-    expect(calls[0].values).toHaveLength(7);
+    expect(calls[0].values).toHaveLength(5);
   });
 
   it("returns null when no row is due", async () => {
@@ -124,6 +125,15 @@ describe("Telegram outbox", () => {
       "2026-12-28T13:00:00.000Z", "telegram_rate_limited",
       { now: "2026-12-28T13:00:00.000Z" },
     )).rejects.toThrow("outbox_retry_must_be_in_future");
+  });
+
+  it("moves only an expired sending lease to unknown", async () => {
+    const { db, calls } = makeDb({ changes: 1 });
+    await expect(markExpiredOutboxMessageUnknown(
+      db, sample.id, { now: "2026-12-28T13:02:00.000Z" },
+    )).resolves.toBe(true);
+    expect(calls[0].sql).toContain("status = 'sending'");
+    expect(calls[0].sql).toContain("julianday(lease_expires_at) <= julianday(?)");
   });
 
   it("marks ambiguous delivery unknown instead of retrying", async () => {
