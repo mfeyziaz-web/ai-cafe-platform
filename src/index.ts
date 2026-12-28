@@ -1,3 +1,6 @@
+import { processInboxBatch } from "./inbox-runner";
+import { createStartRegistrationHandler } from "./start-registration";
+
 export interface Env {
   DB?: D1Database;
   TELEGRAM_WEBHOOK_SECRET?: string;
@@ -61,6 +64,14 @@ function isTelegramUpdate(value: unknown): value is Record<string, unknown> & { 
 }
 
 const worker = {
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (!env.DB) return;
+    await processInboxBatch(env.DB, {
+      maxBatchSize: 10,
+      handlers: { message: createStartRegistrationHandler(env.DB) },
+    });
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
