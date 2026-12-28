@@ -2,7 +2,7 @@
 -- Never store document names, OCR text, identity numbers, or file contents in D1.
 -- This migration is validated by local D1 CI; it is not applied remotely.
 
--- Required parent key for an ownership-consistent composite FK below.
+-- Required parent keys for ownership-consistent composite FKs below.
 CREATE UNIQUE INDEX idx_identity_verifications_id_user
   ON identity_verifications(id, user_id);
 
@@ -27,6 +27,8 @@ CREATE TABLE telegram_project_archive_files (
   UNIQUE (telegram_message_id)
 );
 
+CREATE UNIQUE INDEX idx_project_archive_id_owner
+  ON telegram_project_archive_files(id, owner_user_id);
 CREATE INDEX idx_project_archive_owner_created
   ON telegram_project_archive_files(owner_user_id, created_at);
 CREATE INDEX idx_project_archive_kind_status
