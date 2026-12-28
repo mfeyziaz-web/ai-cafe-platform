@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:test";
-import { deliverNextOutboxMessage } from "../src/outbox-delivery";
+import { deliverNextOutboxMessage, type TelegramTransport } from "../src/outbox-delivery";
 import { recoverExpiredOutboxBatch } from "../src/outbox";
 
 const db = (env as unknown as { DB: D1Database }).DB;
@@ -95,6 +95,33 @@ describe("D1 integration: guarded outbox delivery", () => {
       "SELECT status, error_code FROM telegram_outbox WHERE id = ?",
     ).bind(outboxId).first<{ status: string; error_code: string }>();
     expect(row).toEqual({ status: "unknown", error_code: "transport_outcome_unknown" });
+  });
+
+  it("marks a malformed transport result unknown instead of crashing or retrying", async () => {
+    await seed("active");
+    const send = vi.fn(async () => null);
+    const transport = { send } as unknown as TelegramTransport;
+
+    const result = await deliverNextOutboxMessage(db, transport, {
+      now,
+      leaseToken: "outbox_delivery_lease_06",
+    });
+
+    expect(result).toEqual({
+      status: "unknown",
+      outboxId,
+      errorCode: "invalid_transport_result",
+    });
+    expect(send).toHaveBeenCalledOnce();
+
+    const row = await db.prepare(
+      "SELECT status, error_code, next_attempt_at FROM telegram_outbox WHERE id = ?",
+    ).bind(outboxId).first<{ status: string; error_code: string; next_attempt_at: string | null }>();
+    expect(row).toEqual({
+      status: "unknown",
+      error_code: "invalid_transport_result",
+      next_attempt_at: null,
+    });
   });
 
   it("does not call the transport for a missing or inactive recipient", async () => {
