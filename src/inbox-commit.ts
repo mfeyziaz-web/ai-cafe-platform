@@ -60,8 +60,14 @@ export async function commitInboxDomainEffects(
     WHERE update_id = ? AND status = 'completed' AND lease_token = ?
   `).bind(input.updateId, input.leaseToken);
 
+  const clearMarkerLease = db.prepare(`
+    UPDATE processed_telegram_updates
+    SET lease_token = NULL
+    WHERE update_id = ? AND lease_token = ?
+  `).bind(input.updateId, input.leaseToken);
+
   try {
-    await db.batch([...domainEffects, marker, complete, clearLease]);
+    await db.batch([...domainEffects, marker, complete, clearLease, clearMarkerLease]);
     return "committed";
   } catch {
     // A duplicate completed marker means another valid attempt committed first.
@@ -76,7 +82,7 @@ export async function commitInboxDomainEffects(
     if (!existing.success) throw new Error("inbox_commit_storage_error");
     if (existing.results?.length) {
       try {
-        await db.batch([complete, clearLease]);
+        await db.batch([complete, clearLease, clearMarkerLease]);
         return "already_processed";
       } catch {
         return "lease_lost";
