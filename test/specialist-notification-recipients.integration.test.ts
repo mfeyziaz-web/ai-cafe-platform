@@ -16,7 +16,9 @@ async function cleanup(): Promise<void> {
   await db.prepare("DELETE FROM identity_verifications WHERE user_id LIKE ?").bind(prefix + "%").run();
   await db.prepare("DELETE FROM user_roles WHERE user_id LIKE ?").bind(prefix + "%").run();
   await db.prepare("DELETE FROM users WHERE id LIKE ?").bind(prefix + "%").run();
-  await db.prepare("DELETE FROM categories WHERE id LIKE ?").bind(categoryPrefix + "%").run();
+  await db.prepare("DELETE FROM categories WHERE id = ?").bind(childCategory).run();
+  await db.prepare("DELETE FROM categories WHERE id = ?").bind(otherCategory).run();
+  await db.prepare("DELETE FROM categories WHERE id = ?").bind(parentCategory).run();
 }
 
 async function seedUser(id: string, status: string, role: string, identityStatus: string): Promise<void> {
