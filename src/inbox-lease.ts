@@ -208,3 +208,40 @@ export async function failInboxUpdate(
 
   return changesOne(result);
 }
+
+
+/**
+ * Moves an update to the manager-review queue. Only the current, unexpired
+ * lease holder may perform this transition; the lease is cleared atomically.
+ * The ordinary claim query intentionally does not select needs_review rows.
+ */
+export async function moveInboxUpdateToReview(
+  db: D1Database,
+  updateId: string,
+  leaseToken: string,
+  errorCode: string,
+  options: LeaseMutationOptions = {},
+): Promise<boolean> {
+  const now = normalizedNow(options.now);
+  validateErrorCode(errorCode);
+
+  const result = await db
+    .prepare(`
+      UPDATE telegram_update_inbox
+      SET status = 'needs_review',
+          processed_at = NULL,
+          lease_token = NULL,
+          lease_expires_at = NULL,
+          next_attempt_at = NULL,
+          error_code = ?
+      WHERE update_id = ?
+        AND status = 'processing'
+        AND lease_token = ?
+        AND lease_expires_at IS NOT NULL
+        AND julianday(lease_expires_at) > julianday(?)
+    `)
+    .bind(errorCode, updateId, leaseToken, now)
+    .run();
+
+  return changesOne(result);
+}
