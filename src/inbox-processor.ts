@@ -46,6 +46,13 @@ export interface InboxProcessorDependencies {
     errorCode: string,
     options?: { now?: string },
   ) => Promise<boolean>;
+  review: (
+    db: D1Database,
+    updateId: string,
+    leaseToken: string,
+    errorCode: string,
+    options?: { now?: string },
+  ) => Promise<boolean>;
 }
 
 export interface ProcessInboxOptions {
@@ -60,7 +67,8 @@ export interface ProcessInboxOptions {
 export type ProcessInboxResult =
   | { status: "committed" | "already_processed" | "lease_lost" }
   | { status: "retry_scheduled"; nextAttemptAt: string }
-  | { status: "failed"; errorCode: string; stateChanged: boolean }\n  | { status: "needs_review"; errorCode: string; stateChanged: boolean };
+  | { status: "failed"; errorCode: string; stateChanged: boolean }
+  | { status: "needs_review"; errorCode: string; stateChanged: boolean };
 
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_BASE_RETRY_DELAY_MS = 5_000;
@@ -111,7 +119,8 @@ export async function processClaimedInboxUpdate(
   const dependencies: InboxProcessorDependencies = {
     commit: options.dependencies?.commit ?? commitInboxDomainEffects,
     retry: options.dependencies?.retry ?? retryInboxUpdate,
-    fail: options.dependencies?.fail ?? failInboxUpdate,\n    review: options.dependencies?.review ?? moveInboxUpdateToReview,
+    fail: options.dependencies?.fail ?? failInboxUpdate,
+    review: options.dependencies?.review ?? moveInboxUpdateToReview,
   };
 
   let parsed: unknown;
@@ -140,18 +149,18 @@ export async function processClaimedInboxUpdate(
   }
 
   if (classification.status === "unsupported") {
-    const changed = await dependencies.fail(
+    const changed = await dependencies.review(
       db, claimed.update_id, claimed.lease_token, "unsupported_update", { now },
     );
-    return { status: "failed", errorCode: "unsupported_update", stateChanged: changed };
+    return { status: "needs_review", errorCode: "unsupported_update", stateChanged: changed };
   }
 
   const handler = options.handlers?.[classification.kind];
   if (!handler) {
-    const changed = await dependencies.fail(
+    const changed = await dependencies.review(
       db, claimed.update_id, claimed.lease_token, "handler_not_configured", { now },
     );
-    return { status: "failed", errorCode: "handler_not_configured", stateChanged: changed };
+    return { status: "needs_review", errorCode: "handler_not_configured", stateChanged: changed };
   }
 
   let handlerResult: InboxHandlerResult;
