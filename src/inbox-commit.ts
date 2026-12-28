@@ -28,7 +28,7 @@ export async function commitInboxDomainEffects(
   if (!Number.isFinite(Date.parse(processedAt))) {
     throw new Error("invalid_inbox_processed_timestamp");
   }
-  if (!/^\\d+$/.test(input.updateId)) throw new Error("invalid_inbox_update_id");
+  if (!/^\d+$/.test(input.updateId)) throw new Error("invalid_inbox_update_id");
   if (!/^[a-zA-Z0-9_-]{16,128}$/.test(input.leaseToken)) {
     throw new Error("invalid_inbox_lease_token");
   }
