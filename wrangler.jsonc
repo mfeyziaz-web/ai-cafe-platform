@@ -3,7 +3,15 @@
   "name": "ai-cafe-platform",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-27",
-  "previews": {},
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "aicafebot-staging",
+        "database_id": "284bdf0d-ad9b-4c85-bcfe-281ab022437b"
+      }
+    ]
+  },
   "preview_urls": true,
   "observability": {
     "enabled": true,
