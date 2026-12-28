@@ -29,6 +29,7 @@ describe("D1 migration: inbox manual-review state", () => {
     const indexes = await db.prepare(`
       SELECT name FROM sqlite_master
       WHERE type = 'index' AND tbl_name = 'telegram_update_inbox'
+        AND name NOT LIKE 'sqlite_autoindex_%'
     `).all<{ name: string }>();
     expect(indexes.results.map((item) => item.name).sort()).toEqual([
       "idx_telegram_inbox_expired_lease",
