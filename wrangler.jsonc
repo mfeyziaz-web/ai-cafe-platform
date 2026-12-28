@@ -3,6 +3,7 @@
   "name": "ai-cafe-platform",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-28",
+  "previews": {},
   "observability": {
     "enabled": true,
     "logs": {
