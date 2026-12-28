@@ -95,4 +95,5 @@
 - `telegram_update_inbox` مرجع دریافت، payload retention، lease و retry است.
 - `processed_telegram_updates` مرجع ثبت شناسه Updateهایی است که اثر دامنه‌ای آن‌ها به‌طور پایدار commit شده است. درج این شناسه باید در همان D1 batch اتمیک با اثرهای دامنه‌ای و outbox انجام شود؛ اگر این تضمین در عمل/تست برقرار نشد، هیچ پردازشگری نباید `completed` را ثبت کند.
 - این دو جدول نباید وضعیت‌های مستقل و متناقضی برای یک مفهوم مشترک داشته باشند. تکمیل inbox فقط پس از موفقیت commit دامنه‌ای و idempotency ledger مجاز است.
-- در این مرحله هنوز handler دامنه‌ای، جدول outbox یا پردازشگر زمان‌بندی‌شده ساخته/فعال نشده است.
+- migration شماره ۴ و ماژول `src/outbox.ts` جدول Outbox و عملیات prepare/claim/sent/retry/unknown/failed را فراهم کرده‌اند. migration روی D1 staging اختصاصی اعمال و schema و مسیر مصنوعی pending → sending → unknown را بررسی کرده‌ایم.
+- ماژول Outbox هنوز به Worker متصل نیست؛ هیچ sender، Cron ارسال یا پیام واقعی وجود ندارد. پردازشگر اتمیک Update و handler دامنه‌ای نیز هنوز ساخته نشده‌اند.
