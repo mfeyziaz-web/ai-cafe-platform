@@ -11,6 +11,14 @@ export interface SpecialistBudgetPreference {
   enabled: boolean;
 }
 
+function isValidAmount(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function isValidCurrency(value: string): boolean {
+  return /^[A-Z]{3}$/.test(value);
+}
+
 /**
  * Budget-only notification eligibility. With no budget bounds, the specialist
  * receives eligible projects regardless of whether the budget is negotiable
@@ -25,15 +33,26 @@ export function matchesProjectBudgetPreference(
   if (!preference || (preference.minBudget === null && preference.maxBudget === null)) {
     return true;
   }
+
+  const minBudget = preference.minBudget;
+  const maxBudget = preference.maxBudget;
+  if ((minBudget !== null && !isValidAmount(minBudget))
+      || (maxBudget !== null && !isValidAmount(maxBudget))
+      || (minBudget !== null && maxBudget !== null && maxBudget < minBudget)
+      || !preference.currency || !isValidCurrency(preference.currency)) {
+    return false;
+  }
+
   if (budget.type === "negotiable" || budget.type === "unspecified") return false;
-  if (!preference.currency || budget.currency !== preference.currency) return false;
+  if (!isValidCurrency(budget.currency) || budget.currency !== preference.currency) return false;
 
   const projectMin = budget.type === "fixed" ? budget.fixed : budget.min;
   const projectMax = budget.type === "fixed" ? budget.fixed : budget.max;
-  if (!Number.isSafeInteger(projectMin) || !Number.isSafeInteger(projectMax)
-      || projectMin <= 0 || projectMax < projectMin) return false;
+  if (!isValidAmount(projectMin) || !isValidAmount(projectMax) || projectMax < projectMin) {
+    return false;
+  }
 
-  if (preference.minBudget !== null && projectMax < preference.minBudget) return false;
-  if (preference.maxBudget !== null && projectMin > preference.maxBudget) return false;
+  if (minBudget !== null && projectMax < minBudget) return false;
+  if (maxBudget !== null && projectMin > maxBudget) return false;
   return true;
 }
