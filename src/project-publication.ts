@@ -63,7 +63,7 @@ export async function publishApprovedProject(
   `).bind(input.eventId, input.actorUserId, now, input.projectId, input.actorUserId);
 
   const update = db.prepare(`
-    UPDATE projects
+    UPDATE projects AS p
     SET status = 'published', visibility_status = 'public',
         published_at = ?, updated_at = ?
     WHERE ${eligible}
