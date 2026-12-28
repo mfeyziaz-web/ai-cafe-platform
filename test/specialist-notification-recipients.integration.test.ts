@@ -28,6 +28,7 @@ describe("D1 integration: eligible specialist notification recipients", () => {
   beforeEach(async () => {
     await cleanup();
     await seedUser(prefix + "eligible", "active", "specialist", "approved");
+    await seedUser(prefix + "unfiltered", "active", "specialist", "approved");
     await seedUser(prefix + "pending_identity", "active", "specialist", "pending");
     await seedUser(prefix + "suspended", "suspended", "specialist", "approved");
     await seedUser(prefix + "employer", "active", "employer", "approved");
@@ -48,13 +49,16 @@ describe("D1 integration: eligible specialist notification recipients", () => {
     const result = await listEligibleSpecialistRecipients(db, {
       type: "fixed", fixed: 900, currency: "EUR",
     });
-    expect(result).toEqual([{ specialistUserId: prefix + "eligible" }]);
+    expect(result).toEqual([
+      { specialistUserId: prefix + "eligible" },
+      { specialistUserId: prefix + "unfiltered" },
+    ]);
   });
 
-  it("excludes specialists with disabled notification preferences for negotiable projects", async () => {
+  it("excludes specialists with disabled or active budget filters for negotiable projects", async () => {
     const result = await listEligibleSpecialistRecipients(db, { type: "negotiable" });
     expect(result.map((item) => item.specialistUserId)).toEqual([
-      prefix + "eligible",
+      prefix + "unfiltered",
     ]);
   });
 });
