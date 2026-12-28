@@ -192,7 +192,7 @@ export async function processClaimedInboxUpdate(
 
   // Deliberately outside the handler catch: D1/guard failures must bubble up.
   // The lease then expires naturally and the row can be safely reclaimed.
-  return dependencies.commit(
+  const commitStatus = await dependencies.commit(
     db,
     {
       updateId: claimed.update_id,
@@ -201,4 +201,5 @@ export async function processClaimedInboxUpdate(
     },
     handlerResult.domainEffects,
   );
+  return { status: commitStatus };
 }
