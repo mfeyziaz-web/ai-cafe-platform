@@ -6,7 +6,7 @@ import { createStartRegistrationHandler } from "../src/start-registration";
 const db = (env as unknown as { DB: D1Database }).DB;
 const updatePrefix = "920000000";
 const telegramUserId = "820000001";
-const baseTime = "2026-12-28T20:00:00.000Z";
+const baseTime = new Date().toISOString();
 
 function update(updateId: string, userId = telegramUserId) {
   return {
