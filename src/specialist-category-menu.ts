@@ -63,6 +63,13 @@ export function buildSpecialistCategoryMenu(
     }];
   });
 
+  if (pageCount > 1) {
+    const navigation: InlineKeyboardButton[] = [];
+    if (page > 0) navigation.push({ text: "صفحه قبل", callback_data: `sc1:page:${page - 1}` });
+    if (page < pageCount - 1) navigation.push({ text: "صفحه بعد", callback_data: `sc1:page:${page + 1}` });
+    if (navigation.length > 0) keyboard.push(navigation);
+  }
+
   const text = [
     "دسته‌بندی‌های مورد علاقه برای دریافت اعلان پروژه‌ها",
     "برای افزودن یا حذف، روی دسته‌بندی بزنید.",
