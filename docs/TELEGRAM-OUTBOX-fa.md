@@ -1,0 +1,40 @@
+# قرارداد Outbox تلگرام
+
+## هدف و محدوده
+
+این مرحله فقط قرارداد داده و عملیات ذخیره/claim/settlement را تعریف می‌کند. هنوز sender، Cron ارسال، handler دامنه‌ای، template renderer یا تماس با Telegram Bot API ساخته یا فعال نمی‌شود.
+
+## داده و حریم خصوصی
+
+- هر ردیف فقط شناسه داخلی گیرنده، کلید template و reference داخلی داده دامنه‌ای را نگه می‌دارد.
+- متن پیام، شماره chat تلگرام، توکن ربات، فایل، callback data و اطلاعات تماس در Outbox ذخیره نمی‌شوند.
+- sender آینده باید recipient را از شناسه داخلی و با مجوز server-side resolve کند؛ template نیز باید از داده مجاز دامنه ساخته شود.
+- log فقط شمارنده، وضعیت و کد خطای ثابت را ثبت می‌کند؛ payload یا شناسه lease هرگز log نمی‌شود.
+- retention و پاک‌سازی referenceها باید همراه با سیاست نگهداری Notification/Domain تعیین شود؛ reference به‌صورت خودکار پاک نمی‌شود.
+
+## وضعیت‌ها
+
+- pending: آماده ارسال یا موعد retry رسیده است.
+- sending: دارای lease؛ پس از انقضا قابل claim مجدد.
+- sent: پاسخ موفق قطعی Telegram ثبت شده است.
+- failed: خطای قطعی غیرقابل retry؛ بازیابی فقط از مسیر مجاز و auditشده.
+- unknown: نتیجه درخواست مبهم است؛ retry خودکار ممنوع است چون ممکن است پیام قبلاً تحویل شده باشد.
+
+## قرارداد ارسال آینده
+
+1. اثر دامنه‌ای، idempotency marker و رکورد Outbox باید در یک D1 batch اتمیک ثبت شوند.
+2. D1 `db.batch([...])` در Worker binding، statementها را به‌ترتیب در یک SQLite transaction اجرا می‌کند و در صورت خطای SQL کل batch را rollback می‌کند.
+3. نکته مهم: شرطی که صفر ردیف را تغییر دهد به‌تنهایی batch را rollback نمی‌کند. بنابراین تمام statementهای اثر دامنه‌ای باید با شرط lease معتبر و نبود marker قبلی guard شوند؛ marker idempotency پس از آن‌ها درج شود و تکمیل inbox در همان batch با marker و lease جاری شرط شود. اگر نتیجه guard/marker غیرمنتظره بود، پردازشگر باید fail-closed بماند و اثر دامنه‌ای دیگری اجرا نکند.
+4. تماس شبکه‌ای با Telegram خارج از transaction انجام می‌شود.
+5. پاسخ موفق قطعی → sent؛ خطای قطعی موقت → pending با backoff؛ خطای قطعی دائمی → failed؛ timeout یا قطع ارتباطی که معلوم نیست Telegram پیام را پذیرفته یا نه → unknown.
+6. Telegram Bot API برای ارسال پیام کلید idempotency عمومی تضمین‌شده ندارد؛ exactly-once قابل ادعا نیست. وضعیت unknown به رسیدگی/تطبیق کنترل‌شده نیاز دارد.
+
+## شروط پیش از فعال‌سازی sender
+
+- رقابت دو claim هم‌زمان و fencing با token قدیمی.
+- commit/rollback batch شامل domain write، marker و Outbox.
+- crash قبل و بعد از commit دامنه‌ای.
+- timeout مبهم Bot API و وضعیت unknown.
+- backoff، سقف تلاش، خطای دائمی و replay مدیریتی.
+- مجوز recipient resolution و عدم نشت chat ID، متن، فایل، token یا lease در log.
+- retention و پاک‌سازی referenceها با سیاست notification/domain.
