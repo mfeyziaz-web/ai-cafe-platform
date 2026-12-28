@@ -71,7 +71,7 @@ export async function listPublicProjects(
     if (searchText.length < 2 || searchText.length > 80) {
       throw new Error("invalid_public_project_search_text");
     }
-    conditions.push("(p.title LIKE ? ESCAPE '\\\\' OR p.description LIKE ? ESCAPE '\\\\')");
+    conditions.push("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')");
     const pattern = `%${escapeLike(searchText)}%`;
     values.push(pattern, pattern);
   }
