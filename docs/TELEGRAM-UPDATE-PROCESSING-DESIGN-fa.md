@@ -105,7 +105,7 @@ Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_gua
 
 - وضعیت قبلی `processing` باشد؛
 - lease token قبلی با token ارائه‌شده در همان UPDATE برابر باشد؛
-- lease در زمان `processed_at` هنوز منقضی نشده باشد؛
+- lease طبق ساعت خود SQLite هنوز منقضی نشده باشد؛
 - marker متناظر در `processed_telegram_updates` با وضعیت `completed` وجود داشته باشد.
 
 ماژول `src/inbox-commit.ts` اثرهای دامنه‌ای آماده‌شده توسط handler داخلی، درج marker، تکمیل Inbox و پاک‌کردن lease را در یک `D1Database.batch([...])` اجرا می‌کند. تکمیل Inbox عمداً پیش از پاک‌کردن token انجام می‌شود تا trigger بتواند token مورد انتظار را با lease فعلی مقایسه کند. اگر trigger یا هر statement دیگر خطا دهد، batch باید همه اثرهای قبلی را rollback کند.
@@ -147,3 +147,21 @@ Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_gua
 - تلاش worker قدیمی با token قبلی برای تکمیل، صفر ردیف را تغییر داد؛ مالک جدید lease دست‌نخورده باقی ماند.
 - رکورد مصنوعی حذف شد و شمارش نهایی آن صفر بود.
 - این آزمون، رقابت دو claim، بازیابی lease منقضی و رد worker قدیمی را روی D1 staging تأیید می‌کند. هنوز توقف واقعی process در میانه اجرای handler و بازیابی end-to-end تابع TypeScript آزموده نشده است.
+
+
+## ۱۲. محافظت از درج marker و آزمون یکپارچه واقعی D1
+
+در بازبینی کد مشخص شد که شرط‌گذاری token و status در بخش `WHERE` دستور تکمیل می‌تواند باعث شود UPDATE صفر ردیف را تغییر دهد. در SQLite، Trigger مربوط به UPDATE برای چنین دستوری اجرا نمی‌شود؛ بنابراین صرف وجود Trigger تکمیل برای جلوگیری از commit ناخواسته کافی نبود.
+
+برای بستن این شکاف:
+
+- migration شماره ۷ ستون موقت `lease_token` را به `processed_telegram_updates` اضافه می‌کند.
+- Trigger با نام `trg_processed_update_requires_valid_inbox_lease` پیش از درج marker تکمیل‌شده بررسی می‌کند که ردیف Inbox وجود داشته باشد، در وضعیت `processing` باشد و token منطبق با lease منقضی‌نشده داشته باشد.
+- درج marker و اثرهای دامنه‌ای در همان D1 batch باقی می‌مانند؛ اگر Trigger رد کند، کل batch rollback می‌شود.
+- دستور تکمیل عمداً فقط بر اساس `update_id` ردیف را هدف می‌گیرد تا Trigger تکمیل برای بررسی وضعیت قبلی، token و ساعت پایگاه داده اجرا شود.
+- token فقط برای مدت همان batch در marker قرار می‌گیرد و در همان batch پاک می‌شود؛ پس از commit در جدول idempotency باقی نمی‌ماند.
+- اگر lease اشتباه، منقضی یا ردیف Inbox مفقود باشد، marker و اثر دامنه‌ای نباید باقی بمانند.
+
+برای جلوگیری از اتکا به mock، پیکربندی Vitest اکنون یک D1 محلی و migrations را به محیط Workers می‌دهد. فایل `test/inbox-commit.integration.test.ts` تابع واقعی `commitInboxDomainEffects` را در runtime محلی Cloudflare با D1 آزمایش می‌کند. سناریوها شامل commit موفق، token قدیمی، lease منقضی، نبود ردیف Inbox و شکست statement دامنه‌ای هستند.
+
+این آزمون‌ها در مخزن اضافه شده‌اند؛ نتیجه CI هنوز باید دریافت و بررسی شود. Migration شماره ۷ هنوز روی D1 staging اعمال نشده و تا عبور CI، هیچ تغییر دیتابیسی انجام نمی‌شود. Worker فعال تلگرام، webhook واقعی و Production همچنان خارج از این تغییر هستند.
