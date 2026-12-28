@@ -7,7 +7,7 @@ const prefix = "identity_access_it_";
 const stamp = "2026-12-28T20:30:00.000Z";
 
 async function cleanup(): Promise<void> {
-  await db.prepare("DELETE FROM audit_events WHERE id LIKE ?").bind(prefix + "%").run();
+  await db.prepare("DELETE FROM audit_events WHERE entity_type = 'identity_archive' AND created_at = ?").bind(stamp).run();
   await db.prepare("DELETE FROM user_roles WHERE user_id LIKE ?").bind(prefix + "%").run();
   await db.prepare("DELETE FROM users WHERE id LIKE ?").bind(prefix + "%").run();
 }
@@ -32,8 +32,8 @@ async function seedUser(
 
 async function latestAudit() {
   return db.prepare(
-    "SELECT actor_id, action, reason, metadata_redacted FROM audit_events WHERE id LIKE ? ORDER BY created_at DESC, id DESC LIMIT 1",
-  ).bind(prefix + "%").first<{
+    "SELECT actor_id, action, reason, metadata_redacted FROM audit_events WHERE entity_type = 'identity_archive' AND created_at = ? ORDER BY id DESC LIMIT 1",
+  ).bind(stamp).first<{
     actor_id: string | null;
     action: string;
     reason: string | null;
