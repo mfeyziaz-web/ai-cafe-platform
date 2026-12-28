@@ -8,8 +8,8 @@ const telegramUserId = "830000001";
 const now = () => new Date().toISOString();
 
 async function cleanup(): Promise<void> {
-  await db.prepare("DELETE FROM telegram_outbox WHERE idempotency_key = ?")
-    .bind("welcome_" + "0".repeat(64)).run();
+  await db.prepare("DELETE FROM telegram_outbox WHERE recipient_user_id IN (SELECT id FROM users WHERE telegram_user_id = ?)")
+    .bind(telegramUserId).run();
   await db.prepare("DELETE FROM processed_telegram_updates WHERE update_id = ?")
     .bind(updateId).run();
   await db.prepare("DELETE FROM telegram_update_inbox WHERE update_id = ?")
