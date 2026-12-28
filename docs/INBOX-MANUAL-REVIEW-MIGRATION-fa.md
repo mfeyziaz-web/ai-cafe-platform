@@ -9,8 +9,9 @@ Migration شمارهٔ ۰۰۰۸ جدول `telegram_update_inbox` را بازسا
 - تمام ستون‌ها و مقادیر موجود کپی می‌شوند.
 - شمارنده تلاش، زمان‌بندی retry و lease metadata حفظ می‌شوند.
 - سه index عملیاتی Inbox دوباره ساخته می‌شوند.
-- trigger تکمیل اتمیک Inbox پس از بازسازی دوباره ساخته می‌شود.
-- trigger اعتبارسنجی lease روی `processed_telegram_updates` باید پس از migration همچنان وجود داشته باشد.
+- پیش از بازسازی جدول، trigger وابستهٔ `trg_processed_update_requires_valid_inbox_lease` موقتاً حذف و پس از ایجاد جدول جدید با همان شرط اعتبارسنجی migration شمارهٔ ۰۰۰۷ بازسازی می‌شود.
+- trigger تکمیل اتمیک Inbox با شرط ساعت پایگاه داده از migration شمارهٔ ۰۰۰۶ دوباره ساخته می‌شود.
+- هیچ‌یک از دو کنترل lease fencing تضعیف یا حذف دائمی نمی‌شوند.
 - CHECK همچنان وضعیت‌های خارج از فهرست مجاز را رد می‌کند.
 
 ## آزمون
