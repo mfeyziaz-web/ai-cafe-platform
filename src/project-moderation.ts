@@ -70,7 +70,7 @@ export async function decideProjectModeration(
     input.actorUserId,
     input.decision === "approved" ? "project_moderation_approved" : "project_moderation_rejected",
     nextStatus,
-    reason || null,
+    input.decision === "rejected" ? "admin_rejection" : null,
     now,
     input.actorUserId,
     input.projectId,
