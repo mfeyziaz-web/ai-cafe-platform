@@ -50,7 +50,7 @@ describe("atomic Telegram inbox commit", () => {
     await expect(commitInboxDomainEffects(db, input, [effect])).resolves.toBe("committed");
     expect(calls).toHaveLength(1);
     expect(calls[0].kind).toBe("batch");
-    expect(calls[0].batch).toHaveLength(4);
+    expect(calls[0].batch).toHaveLength(5);
     expect(calls[0].batch?.[0]).toBe(effect);
     const completionSql = preparedSql.find((sql) => sql.includes("UPDATE telegram_update_inbox"));
     expect(completionSql).toContain("WHERE update_id = ?");
