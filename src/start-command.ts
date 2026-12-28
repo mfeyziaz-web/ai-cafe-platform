@@ -38,7 +38,7 @@ export function parsePrivateStartCommand(update: unknown): StartCommandParseResu
     return { status: "ignore", reason: "not_start_command" };
   }
 
-  const command = message.text.trim().split(/\\s+/, 1)[0].toLowerCase();
+  const command = message.text.trim().split(/\s+/, 1)[0].toLowerCase();
   if (command !== "/start" && command !== "/start@aicafebot") {
     return { status: "ignore", reason: "not_start_command" };
   }
