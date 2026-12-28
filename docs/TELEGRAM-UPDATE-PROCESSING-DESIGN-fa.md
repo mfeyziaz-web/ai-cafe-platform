@@ -165,3 +165,19 @@ Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_gua
 برای جلوگیری از اتکا به mock، پیکربندی Vitest اکنون یک D1 محلی و migrations را به محیط Workers می‌دهد. فایل `test/inbox-commit.integration.test.ts` تابع واقعی `commitInboxDomainEffects` را در runtime محلی Cloudflare با D1 آزمایش می‌کند. سناریوها شامل commit موفق، token قدیمی، lease منقضی، نبود ردیف Inbox و شکست statement دامنه‌ای هستند.
 
 این آزمون‌ها در مخزن اضافه شده‌اند؛ نتیجه CI هنوز باید دریافت و بررسی شود. Migration شماره ۷ هنوز روی D1 staging اعمال نشده و تا عبور CI، هیچ تغییر دیتابیسی انجام نمی‌شود. Worker فعال تلگرام، webhook واقعی و Production همچنان خارج از این تغییر هستند.
+
+
+## ۱۳. نتیجه نهایی CI و اعمال Migration شماره ۷ روی staging
+
+این بخش وضعیت جاری را جایگزین جمله‌های قدیمی انتهای بخش ۱۲ می‌کند:
+
+- CI شماره ۷۰ برای commit فعلی این مرحله با موفقیت کامل شد؛ تست‌های TypeScript، Worker و پنج آزمون یکپارچه D1 محلی موفق بودند.
+- Migration شماره ۷ با نام `0007_processed_update_lease_guard.sql` فقط روی D1 اختصاصی `aicafebot-staging` اعمال شد.
+- ستون `processed_telegram_updates.lease_token`، Trigger درج marker و ردیف migration ledger پس از اعمال بررسی شدند.
+- آزمون منفی staging: درج marker با token نامعتبر با خطای `processed_update_lease_guard_failed` رد شد؛ اثر audit پیشین در همان batch باقی نماند و Inbox در وضعیت `processing` و با lease معتبر اصلی باقی ماند.
+- آزمون مثبت staging: درج marker با token معتبر، تکمیل Inbox و پاک‌کردن tokenهای موقت با موفقیت انجام شد.
+- رکوردهای مصنوعی پس از آزمون پاک شدند؛ شمارش نهایی Inbox، marker و audit آزمایشی همگی صفر بود.
+- PR شماره ۴ همچنان باز و Draft است و merge نشده است.
+- این کار فقط migration روی D1 staging بود؛ Worker اصلی، webhook تلگرام، sender، Cron پردازش و Production فعال نشده‌اند.
+
+**محدودیت باقی‌مانده:** پردازشگر Inbox، handlerهای دامنه‌ای، اتصال امن به Outbox و sender هنوز پیاده‌سازی/فعال نشده‌اند. تا تکمیل آزمون‌های crash recovery، مجوز recipient resolution، وضعیت unknown و پایش، ارسال واقعی پیام مجاز نیست.
