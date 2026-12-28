@@ -127,6 +127,7 @@ async function deliverClaimed(
     return markUnknown(safeErrorCode(result.errorCode));
   }
 
+  const retryDelay = options.retryDelayMs ?? 30_000;
   const nextAttemptAt = new Date(Date.parse(now) + retryDelay).toISOString();
   const changed = await retryOutboxMessage(
     db, claimed.id, claimed.lease_token, nextAttemptAt, safeErrorCode(result.errorCode), { now },
