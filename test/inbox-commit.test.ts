@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { commitInboxDomainEffects } from "../src/inbox-commit";
 
 function makeDb(options: {
-  batchError?: boolean;
-  markerRows?: Array<{ update_id: string }>;
+  batchErrorCount?: number;
+  markerRows?: Array<{ update_id: string }>
   currentRows?: Array<{ update_id: string }>;
 } = {}) {
   const calls: Array<{ kind: string; sql?: string; values?: unknown[]; batch?: unknown[] }> = [];
+  let remainingBatchErrors = options.batchErrorCount ?? 0;
   const db = {
     prepare: (sql: string) => ({
       bind: (...values: unknown[]) => ({
@@ -21,7 +22,10 @@ function makeDb(options: {
     }),
     batch: async (statements: unknown[]) => {
       calls.push({ kind: "batch", batch: statements });
-      if (options.batchError) throw new Error("simulated_batch_error");
+      if (remainingBatchErrors > 0) {
+        remainingBatchErrors -= 1;
+        throw new Error("simulated_batch_error");
+      }
       return [];
     },
   } as unknown as D1Database;
@@ -48,7 +52,7 @@ describe("atomic Telegram inbox commit", () => {
 
   it("completes only inbox bookkeeping when the update was already committed", async () => {
     const { db, calls } = makeDb({
-      batchError: true,
+      batchErrorCount: 1,
       markerRows: [{ update_id: input.updateId }],
     });
     await expect(commitInboxDomainEffects(db, input, [])).resolves.toBe("already_processed");
@@ -57,7 +61,7 @@ describe("atomic Telegram inbox commit", () => {
 
   it("returns lease_lost when a stale worker cannot complete an already committed update", async () => {
     const { db } = makeDb({
-      batchError: true,
+      batchErrorCount: 2,
       markerRows: [{ update_id: input.updateId }],
     });
     await expect(commitInboxDomainEffects(db, input, [])).resolves.toBe("lease_lost");
@@ -65,7 +69,7 @@ describe("atomic Telegram inbox commit", () => {
 
   it("fails closed when the batch fails but the current lease remains valid", async () => {
     const { db } = makeDb({
-      batchError: true,
+      batchErrorCount: 1,
       markerRows: [],
       currentRows: [{ update_id: input.updateId }],
     });
@@ -74,7 +78,7 @@ describe("atomic Telegram inbox commit", () => {
   });
 
   it("returns lease_lost when the batch failed and lease ownership is gone", async () => {
-    const { db } = makeDb({ batchError: true, markerRows: [], currentRows: [] });
+    const { db } = makeDb({ batchErrorCount: 1, markerRows: [], currentRows: [] });
     await expect(commitInboxDomainEffects(db, input, [])).resolves.toBe("lease_lost");
   });
 
