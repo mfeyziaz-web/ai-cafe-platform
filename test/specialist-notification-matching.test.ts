@@ -40,4 +40,16 @@ describe("specialist project notification budget matching", () => {
     expect(matchesProjectBudgetPreference({ type: "fixed", fixed: 900, currency: "EUR" }, { ...preference, enabled: false })).toBe(false);
     expect(matchesProjectBudgetPreference({ type: "range", min: 900, max: 100, currency: "EUR" }, preference)).toBe(false);
   });
+
+  it("rejects malformed preference bounds and non-ISO currency codes", () => {
+    expect(matchesProjectBudgetPreference({ type: "fixed", fixed: 900, currency: "EUR" }, { ...preference, minBudget: 0 })).toBe(false);
+    expect(matchesProjectBudgetPreference({ type: "fixed", fixed: 900, currency: "EUR" }, { ...preference, minBudget: 1600, maxBudget: 1500 })).toBe(false);
+    expect(matchesProjectBudgetPreference({ type: "fixed", fixed: 900, currency: "eur" }, preference)).toBe(false);
+    expect(matchesProjectBudgetPreference({ type: "fixed", fixed: 900, currency: "EURO" }, preference)).toBe(false);
+  });
+
+  it("rejects unsafe integer amounts", () => {
+    expect(matchesProjectBudgetPreference({ type: "fixed", fixed: Number.MAX_SAFE_INTEGER + 1, currency: "EUR" }, preference)).toBe(false);
+    expect(matchesProjectBudgetPreference({ type: "range", min: 500, max: Number.MAX_SAFE_INTEGER + 1, currency: "EUR" }, preference)).toBe(false);
+  });
 });
