@@ -97,3 +97,19 @@
 - این دو جدول نباید وضعیت‌های مستقل و متناقضی برای یک مفهوم مشترک داشته باشند. تکمیل inbox فقط پس از موفقیت commit دامنه‌ای و idempotency ledger مجاز است.
 - migration شماره ۴ و ماژول `src/outbox.ts` جدول Outbox و عملیات prepare/claim/sent/retry/unknown/failed را فراهم کرده‌اند. migration روی D1 staging اختصاصی اعمال و schema و مسیر مصنوعی pending → sending → unknown را بررسی کرده‌ایم.
 - ماژول Outbox هنوز به Worker متصل نیست؛ هیچ sender، Cron ارسال یا پیام واقعی وجود ندارد. پردازشگر اتمیک Update و handler دامنه‌ای نیز هنوز ساخته نشده‌اند.
+
+
+## ۱۰. قرارداد commit اتمیک و fencing در D1
+
+Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_guard` را اضافه می‌کند. این trigger اجازه تغییر وضعیت Inbox به `completed` را فقط وقتی می‌دهد که:
+
+- وضعیت قبلی `processing` باشد؛
+- lease token قبلی با token ارائه‌شده در همان UPDATE برابر باشد؛
+- lease در زمان `processed_at` هنوز منقضی نشده باشد؛
+- marker متناظر در `processed_telegram_updates` با وضعیت `completed` وجود داشته باشد.
+
+ماژول `src/inbox-commit.ts` اثرهای دامنه‌ای آماده‌شده توسط handler داخلی، درج marker، تکمیل Inbox و پاک‌کردن lease را در یک `D1Database.batch([...])` اجرا می‌کند. تکمیل Inbox عمداً پیش از پاک‌کردن token انجام می‌شود تا trigger بتواند token مورد انتظار را با lease فعلی مقایسه کند. اگر trigger یا هر statement دیگر خطا دهد، batch باید همه اثرهای قبلی را rollback کند.
+
+اگر درج marker به‌علت وجود marker تکمیل‌شده قبلی شکست بخورد، batch اول rollback می‌شود؛ سپس فقط bookkeeping مربوط به Inbox و بدون اجرای دوباره اثر دامنه‌ای انجام می‌شود. اگر lease دیگر معتبر نباشد، نتیجه `lease_lost` است.
+
+این قرارداد هنوز handler دامنه‌ای واقعی ندارد. هر statement دامنه‌ای باید فقط از کد داخلی مورداعتماد ساخته شود؛ هیچ SQL یا payload خام کاربر نباید به این API وارد شود. آزمون‌های یکپارچه روی D1 staging باید rollback واقعی در حالت lease منقضی/قدیمی، duplicate marker، و خطای constraint را تأیید کنند.
