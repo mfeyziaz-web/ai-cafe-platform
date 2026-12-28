@@ -107,4 +107,62 @@ describe("D1 integration: account anonymization and re-registration schema contr
       VALUES (?, ?, 'Premature account', 'pending', ?, ?)
     `).bind(newUserId, telegramUserId, now, now).run()).rejects.toThrow();
   });
+
+  it("rolls back the anonymization update if the subsequent account insert fails", async () => {
+    const now = new Date().toISOString();
+    await db.prepare(`
+      INSERT INTO users (id, telegram_user_id, display_name, status, created_at, updated_at)
+      VALUES (?, ?, 'Historical account', 'active', ?, ?)
+    `).bind(oldUserId, telegramUserId, now, now).run();
+
+    // Occupy the new primary key so the second statement in the batch fails.
+    await db.prepare(`
+      INSERT INTO users (id, telegram_user_id, display_name, status, created_at, updated_at)
+      VALUES (?, ?, 'Collision account', 'pending', ?, ?)
+    `).bind(newUserId, "991234567891", now, now).run();
+
+    await expect(db.batch([
+      db.prepare(`
+        UPDATE users
+        SET telegram_user_id = ?, status = 'anonymized',
+            display_name = 'Deleted account', updated_at = ?
+        WHERE id = ? AND status = 'active' AND telegram_user_id = ?
+      `).bind(anonymizedTelegramId, now, oldUserId, telegramUserId),
+      db.prepare(`
+        INSERT INTO users (id, telegram_user_id, display_name, status, created_at, updated_at)
+        VALUES (?, ?, 'New account', 'pending', ?, ?)
+      `).bind(newUserId, telegramUserId, now, now),
+    ])).rejects.toThrow();
+
+    const historical = await db.prepare(
+      "SELECT telegram_user_id, status FROM users WHERE id = ?",
+    ).bind(oldUserId).first<{ telegram_user_id: string; status: string }>();
+    expect(historical).toEqual({
+      telegram_user_id: telegramUserId,
+      status: "active",
+    });
+  });
+
+  it("allows only one concurrent registration for the same Telegram ID", async () => {
+    const now = new Date().toISOString();
+    const attempts = await Promise.allSettled([
+      db.prepare(`
+        INSERT INTO users (id, telegram_user_id, display_name, status, created_at, updated_at)
+        VALUES (?, ?, 'Concurrent account A', 'pending', ?, ?)
+      `).bind(`${prefix}race_a`, telegramUserId, now, now).run(),
+      db.prepare(`
+        INSERT INTO users (id, telegram_user_id, display_name, status, created_at, updated_at)
+        VALUES (?, ?, 'Concurrent account B', 'pending', ?, ?)
+      `).bind(`${prefix}race_b`, telegramUserId, now, now).run(),
+    ]);
+
+    expect(attempts.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(attempts.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const rows = await db.prepare(
+      "SELECT id FROM users WHERE telegram_user_id = ?",
+    ).bind(telegramUserId).all<{ id: string }>();
+    expect(rows.results).toHaveLength(1);
+    expect([rowId(rows.results[0]?.id)].filter(Boolean)).toHaveLength(1);
+  });
+
 });
