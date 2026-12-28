@@ -1,4 +1,5 @@
 import { processInboxBatch } from "./inbox-runner";
+import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 
 export interface Env {
@@ -66,6 +67,11 @@ function isTelegramUpdate(value: unknown): value is Record<string, unknown> & { 
 const worker = {
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     if (!env.DB) return;
+
+    // Expired sends are ambiguous: recover them to 'unknown', never back to 'pending'.
+    // This performs only D1 state maintenance and does not contact Telegram.
+    await recoverExpiredOutboxBatch(env.DB, { maxBatchSize: 10 });
+
     await processInboxBatch(env.DB, {
       maxBatchSize: 10,
       handlers: { message: createStartRegistrationHandler(env.DB) },
