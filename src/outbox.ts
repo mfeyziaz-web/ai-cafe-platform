@@ -117,7 +117,7 @@ export async function claimNextOutboxMessage(
     AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?))
     RETURNING id, idempotency_key, recipient_user_id, template_key,
       payload_ref, attempt_count, lease_token, lease_expires_at
-  `).bind(token, expires, now, now, now, now, now).all<ClaimedOutboxMessage>();
+  `).bind(token, expires, now, now, now).all<ClaimedOutboxMessage>();
 
   if (!result.success) throw new Error("outbox_storage_error");
   return result.results?.[0] ?? null;
