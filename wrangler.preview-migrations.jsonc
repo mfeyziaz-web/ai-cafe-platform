@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-cafe-platform-preview-migrations",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-27",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aicafebot-staging",
+      "database_id": "284bdf0d-ad9b-4c85-bcfe-281ab022437b",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
