@@ -113,3 +113,15 @@ Migration شماره ۵، trigger با نام `trg_telegram_inbox_completion_gua
 اگر درج marker به‌علت وجود marker تکمیل‌شده قبلی شکست بخورد، batch اول rollback می‌شود؛ سپس فقط bookkeeping مربوط به Inbox و بدون اجرای دوباره اثر دامنه‌ای انجام می‌شود. اگر lease دیگر معتبر نباشد، نتیجه `lease_lost` است.
 
 این قرارداد هنوز handler دامنه‌ای واقعی ندارد. هر statement دامنه‌ای باید فقط از کد داخلی مورداعتماد ساخته شود؛ هیچ SQL یا payload خام کاربر نباید به این API وارد شود. آزمون‌های یکپارچه روی D1 staging باید rollback واقعی در حالت lease منقضی/قدیمی، duplicate marker، و خطای constraint را تأیید کنند.
+
+
+### نتیجه آزمون Migration شماره ۵ روی staging
+
+- Migration شماره ۵ فقط روی D1 اختصاصی `aicafebot-staging` اعمال شد و trigger و migration ledger بررسی شدند.
+- تلاش برای تکمیل Inbox بدون marker پردازش با خطای trigger رد شد و ردیف در وضعیت `processing` و lease قبلی باقی ماند.
+- پس از درج marker مصنوعی، تلاش با lease token اشتباه نیز رد شد.
+- تکمیل با token درست و lease منقضی‌نشده موفق شد؛ سپس token و expiry پاک شدند.
+- رکورد مصنوعی Inbox و marker پس از آزمون حذف شدند؛ شمارش هر دو صفر تأیید شد.
+- CI شماره ۵۴ شامل TypeScript، ۵۴ آزمون واحد و اعتبارسنجی migrationهای محلی با موفقیت تمام شد.
+
+محدودیت: آزمون staging بالا trigger و fencing SQL را مستقیم بررسی کرد؛ اجرای end-to-end خود تابع `commitInboxDomainEffects` با D1 batch واقعی و اثبات rollback چند statement هنوز انجام نشده است. بنابراین این مرحله را نباید تأیید نهایی تراکنش اتمیک تلقی کرد.
