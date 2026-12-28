@@ -2,6 +2,7 @@ import type { InboxHandlerContext, InboxHandlerResult, InboxUpdateHandler } from
 
 export type SpecialistCategoryCallback =
   | { status: "action"; action: "add" | "remove"; categoryId: string; telegramUserId: string }
+  | { status: "page"; page: number; telegramUserId: string }
   | { status: "ignore" };
 
 const SAFE_CATEGORY_ID = /^[a-zA-Z0-9_-]{8,48}$/;
@@ -33,6 +34,11 @@ export function parseSpecialistCategoryCallback(update: unknown): SpecialistCate
   }
 
   const parts = query.data.split(":");
+  if (parts.length === 3 && parts[0] === "sc1" && parts[1] === "page" &&
+      /^(0|[1-9][0-9]{0,4})$/.test(parts[2])) {
+    return { status: "page", page: Number(parts[2]), telegramUserId: String(fromId) };
+  }
+
   if (parts.length !== 3 || parts[0] !== "sc1" ||
       (parts[1] !== "add" && parts[1] !== "remove") ||
       !SAFE_CATEGORY_ID.test(parts[2])) {
@@ -59,6 +65,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUpdateHandler {
   return async (update: Record<string, unknown>, _context: InboxHandlerContext): Promise<InboxHandlerResult> => {
     const parsed = parseSpecialistCategoryCallback(update);
+    // Page callbacks are authenticated and validated here, but this stage
+    // deliberately performs no Telegram edit/send operation.
     if (parsed.status !== "action") return { domainEffects: [] };
 
     const statement = parsed.action === "add"
