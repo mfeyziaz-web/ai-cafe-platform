@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:test";
 import { deliverNextOutboxMessage } from "../src/outbox-delivery";
+import { recoverExpiredOutboxBatch } from "../src/outbox";
 
 const db = (env as unknown as { DB: D1Database }).DB;
 const userId = "outbox_delivery_user_01";
@@ -10,6 +11,7 @@ const now = () => new Date().toISOString();
 
 async function cleanup(): Promise<void> {
   await db.prepare("DELETE FROM telegram_outbox WHERE id = ?").bind(outboxId).run();
+  await db.prepare("DELETE FROM telegram_outbox WHERE id LIKE ?").bind("outbox_expired_recovery_%").run();
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
 }
 
@@ -130,5 +132,28 @@ describe("D1 integration: guarded outbox delivery", () => {
       error_code: "invalid_delivery_receipt",
       telegram_message_id: null,
     });
+
+  });
+
+  it("recovers expired leases in bounded batches without making them sendable", async () => {
+    const timestamp = now();
+    const base = Date.parse(timestamp);
+    const rows = [
+      { id: "outbox_expired_recovery_01", key: "outbox_expired_recovery_key_01", expires: new Date(base - 30_000).toISOString() },
+      { id: "outbox_expired_recovery_02", key: "outbox_expired_recovery_key_02", expires: new Date(base - 20_000).toISOString() },
+      { id: "outbox_expired_recovery_03", key: "outbox_expired_recovery_key_03", expires: new Date(base + 60_000).toISOString() },
+    ];
+    for (const row of rows) {
+      await db.prepare("INSERT INTO telegram_outbox (id, idempotency_key, kind, recipient_user_id, template_key, payload_ref, status, attempt_count, lease_token, lease_expires_at, created_at, updated_at) VALUES (?, ?, 'telegram_message', 'outbox_recovery_user_01', 'welcome.pending_registration', 'welcome_payload_0123456789abcdef', 'sending', 1, 'outbox_recovery_lease_01', ?, ?, ?)").bind(row.id, row.key, row.expires, timestamp, timestamp).run();
+    }
+
+    expect(await recoverExpiredOutboxBatch(db, { now: timestamp, maxBatchSize: 1 })).toBe(1);
+    const first = await db.prepare("SELECT status, error_code, lease_token, lease_expires_at, next_attempt_at FROM telegram_outbox WHERE id = ?").bind(rows[0].id).first();
+    expect(first).toMatchObject({ status: "unknown", error_code: "delivery_lease_expired", lease_token: null, lease_expires_at: null, next_attempt_at: null });
+
+    expect(await recoverExpiredOutboxBatch(db, { now: timestamp, maxBatchSize: 1 })).toBe(1);
+    expect(await recoverExpiredOutboxBatch(db, { now: timestamp, maxBatchSize: 1 })).toBe(0);
+    const future = await db.prepare("SELECT status, lease_token FROM telegram_outbox WHERE id = ?").bind(rows[2].id).first();
+    expect(future).toMatchObject({ status: "sending", lease_token: "outbox_recovery_lease_01" });
   });
 });

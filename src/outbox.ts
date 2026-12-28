@@ -151,6 +151,42 @@ export async function markExpiredOutboxMessageUnknown(
   `, [now, id, now]);
 }
 
+/**
+ * Move a bounded batch of expired in-flight sends to an ambiguous terminal state.
+ * Expired sends are never returned to pending: Telegram may already have accepted them.
+ */
+export async function recoverExpiredOutboxBatch(
+  db: D1Database,
+  options: OutboxMutationOptions & { maxBatchSize?: number } = {},
+): Promise<number> {
+  const now = normalizedNow(options.now);
+  const maxBatchSize = options.maxBatchSize ?? 10;
+  if (!Number.isInteger(maxBatchSize) || maxBatchSize < 1 || maxBatchSize > 100) {
+    throw new Error("invalid_outbox_recovery_batch_size");
+  }
+
+  const result = await db.prepare(`
+    UPDATE telegram_outbox
+    SET status = 'unknown', error_code = 'delivery_lease_expired',
+        lease_token = NULL, lease_expires_at = NULL,
+        next_attempt_at = NULL, updated_at = ?
+    WHERE id IN (
+      SELECT id FROM telegram_outbox
+      WHERE status = 'sending'
+        AND lease_expires_at IS NOT NULL
+        AND julianday(lease_expires_at) <= julianday(?)
+      ORDER BY julianday(lease_expires_at), created_at
+      LIMIT ?
+    )
+    AND status = 'sending'
+    AND lease_expires_at IS NOT NULL
+    AND julianday(lease_expires_at) <= julianday(?)
+  `).bind(now, now, maxBatchSize, now).run();
+
+  if (!result.success) throw new Error("outbox_storage_error");
+  return result.meta.changes;
+}
+
 /** Mark delivered only after a definitive successful Telegram API response. */
 export async function markOutboxSent(
   db: D1Database,
