@@ -162,7 +162,7 @@ describe("D1 integration: account anonymization and re-registration schema contr
       "SELECT id FROM users WHERE telegram_user_id = ?",
     ).bind(telegramUserId).all<{ id: string }>();
     expect(rows.results).toHaveLength(1);
-    expect([rowId(rows.results[0]?.id)].filter(Boolean)).toHaveLength(1);
+    expect([`${prefix}race_a`, `${prefix}race_b`]).toContain(rows.results[0]?.id);
   });
 
 });
