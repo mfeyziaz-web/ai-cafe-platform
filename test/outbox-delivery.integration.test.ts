@@ -124,6 +124,54 @@ describe("D1 integration: guarded outbox delivery", () => {
     });
   });
 
+  it("marks retryable failures with an empty error code unknown instead of retrying", async () => {
+    await seed("active");
+    const send = vi.fn(async () => ({
+      status: "retryable_failure",
+      errorCode: "",
+    }));
+    const transport = { send } as unknown as TelegramTransport;
+
+    const result = await deliverNextOutboxMessage(db, transport, {
+      now,
+      leaseToken: "outbox_delivery_lease_07",
+    });
+
+    expect(result).toEqual({
+      status: "unknown",
+      outboxId,
+      errorCode: "invalid_transport_result",
+    });
+    const row = await db.prepare(
+      "SELECT status, error_code, next_attempt_at FROM telegram_outbox WHERE id = ?",
+    ).bind(outboxId).first<{ status: string; error_code: string; next_attempt_at: string | null }>();
+    expect(row).toEqual({
+      status: "unknown",
+      error_code: "invalid_transport_result",
+      next_attempt_at: null,
+    });
+  });
+
+  it("marks a sent receipt with an empty message id unknown", async () => {
+    await seed("active");
+    const send = vi.fn(async () => ({
+      status: "sent",
+      messageId: "",
+    }));
+    const transport = { send } as unknown as TelegramTransport;
+
+    const result = await deliverNextOutboxMessage(db, transport, {
+      now,
+      leaseToken: "outbox_delivery_lease_08",
+    });
+
+    expect(result).toEqual({
+      status: "unknown",
+      outboxId,
+      errorCode: "invalid_transport_result",
+    });
+  });
+
   it("does not call the transport for a missing or inactive recipient", async () => {
     await seed("suspended");
     const send = vi.fn(async () => ({ status: "sent" as const, messageId: "123456" }));
