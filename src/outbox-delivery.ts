@@ -22,13 +22,16 @@ function isTelegramTransportResult(value: unknown): value is TelegramTransportRe
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
 
-  if (candidate.status === "sent") return typeof candidate.messageId === "string";
+  if (candidate.status === "sent") {
+    return typeof candidate.messageId === "string" && candidate.messageId.length > 0;
+  }
   if (
     candidate.status === "retryable_failure" ||
     candidate.status === "permanent_failure" ||
     candidate.status === "unknown"
   ) {
-    return typeof candidate.errorCode === "string";
+    return typeof candidate.errorCode === "string" &&
+      /^[a-z][a-z0-9_]{0,63}$/.test(candidate.errorCode);
   }
   return false;
 }
