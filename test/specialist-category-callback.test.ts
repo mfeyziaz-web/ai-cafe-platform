@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { parseSpecialistCategoryCallback } from "../src/specialist-category-callback";
+
+const categoryId = "category_123";
+function update(overrides: Record<string, unknown> = {}) {
+  return {
+    update_id: 501,
+    callback_query: {
+      id: "callback_1",
+      from: { id: 123456 },
+      message: { message_id: 10, chat: { id: 123456, type: "private" } },
+      data: `sc1:add:${categoryId}`,
+      ...overrides,
+    },
+  };
+}
+
+describe("specialist category Telegram callback parsing", () => {
+  it("accepts a valid add callback and derives identity from Telegram sender", () => {
+    expect(parseSpecialistCategoryCallback(update())).toEqual({
+      status: "action",
+      action: "add",
+      categoryId,
+      telegramUserId: "123456",
+    });
+  });
+
+  it("accepts remove callbacks", () => {
+    expect(parseSpecialistCategoryCallback(update({
+      data: `sc1:remove:${categoryId}`,
+    }))).toEqual({
+      status: "action",
+      action: "remove",
+      categoryId,
+      telegramUserId: "123456",
+    });
+  });
+
+  it("rejects group callbacks and mismatched chat identities", () => {
+    expect(parseSpecialistCategoryCallback(update({
+      message: { message_id: 10, chat: { id: -100, type: "group" } },
+    }))).toEqual({ status: "ignore" });
+    expect(parseSpecialistCategoryCallback(update({
+      message: { message_id: 10, chat: { id: 999, type: "private" } },
+    }))).toEqual({ status: "ignore" });
+  });
+
+  it("rejects malformed, oversized, and untrusted callback payloads", () => {
+    for (const data of [
+      "sc1:add:short",
+      "sc1:delete:category_123",
+      "sc1:add:category_123:other",
+      "sc1:add:category_123".padEnd(65, "x"),
+      "sc1:add:../../etc",
+    ]) {
+      expect(parseSpecialistCategoryCallback(update({ data }))).toEqual({ status: "ignore" });
+    }
+  });
+
+  it("does not accept user identity embedded in callback data", () => {
+    expect(parseSpecialistCategoryCallback(update({
+      data: "sc1:add:category_123:999",
+    }))).toEqual({ status: "ignore" });
+  });
+});
