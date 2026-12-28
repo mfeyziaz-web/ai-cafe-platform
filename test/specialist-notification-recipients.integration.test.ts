@@ -51,11 +51,10 @@ describe("D1 integration: eligible specialist notification recipients", () => {
     expect(result).toEqual([{ specialistUserId: prefix + "eligible" }]);
   });
 
-  it("keeps unfiltered eligible specialists for negotiable projects", async () => {
+  it("excludes specialists with disabled notification preferences for negotiable projects", async () => {
     const result = await listEligibleSpecialistRecipients(db, { type: "negotiable" });
     expect(result.map((item) => item.specialistUserId)).toEqual([
       prefix + "eligible",
-      prefix + "disabled_filter",
     ]);
   });
 });
