@@ -18,6 +18,21 @@ export interface TelegramTransport {
   send(input: { chatId: string; message: RenderedTelegramMessage }): Promise<TelegramTransportResult>;
 }
 
+function isTelegramTransportResult(value: unknown): value is TelegramTransportResult {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+
+  if (candidate.status === "sent") return typeof candidate.messageId === "string";
+  if (
+    candidate.status === "retryable_failure" ||
+    candidate.status === "permanent_failure" ||
+    candidate.status === "unknown"
+  ) {
+    return typeof candidate.errorCode === "string";
+  }
+  return false;
+}
+
 export interface OutboxDeliveryOptions {
   now?: () => string;
   retryDelayMs?: number;
@@ -96,13 +111,20 @@ async function deliverClaimed(
     return fail("template_render_failed");
   }
 
-  let result: TelegramTransportResult;
+  let result: unknown;
   try {
     result = await transport.send({ chatId: recipient.telegram_user_id, message });
   } catch {
     // A thrown network error may happen after Telegram accepted the message.
     // Mark unknown rather than retrying and risking a duplicate delivery.
     return markUnknown("transport_outcome_unknown");
+  }
+
+  // Runtime validation is required even with a TypeScript interface: adapters,
+  // mocks, or external SDKs can violate the contract at runtime. An invalid
+  // result cannot prove that delivery did not happen, so never retry it.
+  if (!isTelegramTransportResult(result)) {
+    return markUnknown("invalid_transport_result");
   }
 
   if (result.status === "sent") {
