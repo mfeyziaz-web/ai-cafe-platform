@@ -70,6 +70,8 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
           JOIN identity_verifications v ON v.user_id = u.id AND v.status = 'approved'
           JOIN categories c ON c.id = ? AND c.is_active = 1
           WHERE u.telegram_user_id = ? AND u.status = 'active'
+            AND (SELECT COUNT(*) FROM specialist_category_preferences existing
+                 WHERE existing.specialist_user_id = u.id) < 50
           ON CONFLICT(specialist_user_id, category_id) DO NOTHING
         `).bind(new Date().toISOString(), parsed.categoryId, parsed.telegramUserId)
       : db.prepare(`
