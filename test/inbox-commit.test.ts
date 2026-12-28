@@ -7,9 +7,12 @@ function makeDb(options: {
   currentRows?: Array<{ update_id: string }>;
 } = {}) {
   const calls: Array<{ kind: string; sql?: string; values?: unknown[]; batch?: unknown[] }> = [];
+  const preparedSql: string[] = [];
   let remainingBatchErrors = options.batchErrorCount ?? 0;
   const db = {
-    prepare: (sql: string) => ({
+    prepare: (sql: string) => {
+      preparedSql.push(sql);
+      return {
       bind: (...values: unknown[]) => ({
         all: async () => {
           calls.push({ kind: "query", sql, values });
@@ -19,7 +22,8 @@ function makeDb(options: {
           return { success: true, results: rows };
         },
       }),
-    }),
+    };
+    },
     batch: async (statements: unknown[]) => {
       calls.push({ kind: "batch", batch: statements });
       if (remainingBatchErrors > 0) {
@@ -29,7 +33,7 @@ function makeDb(options: {
       return [];
     },
   } as unknown as D1Database;
-  return { db, calls };
+  return { db, calls, preparedSql };
 }
 
 const input = {
@@ -41,13 +45,17 @@ const input = {
 
 describe("atomic Telegram inbox commit", () => {
   it("batches domain effects, idempotency marker, guarded completion and lease clearing in order", async () => {
-    const { db, calls } = makeDb();
+    const { db, calls, preparedSql } = makeDb();
     const effect = { marker: "domain-effect" } as unknown as D1PreparedStatement;
     await expect(commitInboxDomainEffects(db, input, [effect])).resolves.toBe("committed");
     expect(calls).toHaveLength(1);
     expect(calls[0].kind).toBe("batch");
     expect(calls[0].batch).toHaveLength(4);
     expect(calls[0].batch?.[0]).toBe(effect);
+    const completionSql = preparedSql.find((sql) => sql.includes("UPDATE telegram_update_inbox"));
+    expect(completionSql).toContain("status = 'processing'");
+    expect(completionSql).toContain("lease_token = ?");
+    expect(completionSql).toContain("julianday('now')");
   });
 
   it("completes only inbox bookkeeping when the update was already committed", async () => {
