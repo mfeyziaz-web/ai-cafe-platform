@@ -14,8 +14,10 @@ Migration شمارهٔ ۰۰۰۸ جدول `telegram_update_inbox` را بازسا
 - هیچ‌یک از دو کنترل lease fencing تضعیف یا حذف دائمی نمی‌شوند.
 - CHECK همچنان وضعیت‌های خارج از فهرست مجاز را رد می‌کند.
 
-## آزمون
+## آزمون و اعمال
 
-آزمون D1 یکپارچه، درج `needs_review`، رد وضعیت نامعتبر و وجود هر سه index و هر دو trigger fencing را بررسی می‌کند.
+آزمون D1 یکپارچه، درج `needs_review`، رد وضعیت نامعتبر و وجود هر سه index و هر دو trigger fencing را بررسی می‌کند. آزمون محلی CI موفق شده است.
 
-این migration فقط در زنجیرهٔ migration محلی آزموده می‌شود. اجرای remote روی D1 staging نیازمند بررسی جداگانهٔ schema و triggerهاست و در این مرحله انجام نشده است.
+Migration شمارهٔ ۰۰۰۸ همچنین روی D1 اختصاصی `aicafebot-staging` اعمال و پس از آن وجود جدول جدید، هر دو trigger محافظ و ثبت migration در `d1_migrations` بررسی شده است. این عملیات فقط روی دیتابیس staging اختصاصی AICafeBot انجام شد؛ هیچ منبع متعلق به پروژه‌های دیگر تغییر نکرد.
+
+این اعمال staging به‌معنای مجوز Production نیست. Production، webhook واقعی، Telegram token/secret و ارسال پیام همچنان خارج از محدوده‌اند.
