@@ -152,12 +152,12 @@ describe("D1 integration: inbox processor", () => {
     if (!claimed) throw new Error("integration_claim_missing");
 
     await expect(processClaimedInboxUpdate(db, claimed)).resolves.toMatchObject({
-      status: "failed",
+      status: "needs_review",
       errorCode: "handler_not_configured",
       stateChanged: true,
     });
     expect(await readInbox(updateId)).toMatchObject({
-      status: "failed",
+      status: "needs_review",
       error_code: "handler_not_configured",
     });
   });
