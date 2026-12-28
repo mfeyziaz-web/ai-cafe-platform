@@ -1,10 +1,9 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { Env } from "../src/index";
+import worker, { type Env } from "../src/index";
 
 describe("Worker entrypoint", () => {
   it("returns a JSON health response", async () => {
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/health"),
       {},
     );
@@ -18,7 +17,7 @@ describe("Worker entrypoint", () => {
   });
 
   it("does not expose unimplemented routes", async () => {
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/not-implemented"),
       {},
     );
@@ -27,7 +26,7 @@ describe("Worker entrypoint", () => {
   });
 
   it("rejects non-POST Telegram webhook requests", async () => {
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/telegram/webhook"),
       {},
     );
@@ -37,7 +36,7 @@ describe("Worker entrypoint", () => {
   });
 
   it("fails closed when the Telegram webhook secret is not configured", async () => {
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/telegram/webhook", { method: "POST" }),
       {},
     );
@@ -50,7 +49,7 @@ describe("Worker entrypoint", () => {
 
   it("rejects an invalid Telegram webhook secret before accessing storage", async () => {
     const env: Env = { TELEGRAM_WEBHOOK_SECRET: "expected-secret" };
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/telegram/webhook", {
         method: "POST",
         headers: {
@@ -68,7 +67,7 @@ describe("Worker entrypoint", () => {
 
   it("does not accept an authenticated webhook without its D1 inbox binding", async () => {
     const env: Env = { TELEGRAM_WEBHOOK_SECRET: "expected-secret" };
-    const response = await exports.default.fetch(
+    const response = await worker.fetch(
       new Request("https://example.com/telegram/webhook", {
         method: "POST",
         headers: {
