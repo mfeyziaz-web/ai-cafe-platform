@@ -45,6 +45,10 @@ export async function deliverNextOutboxMessage(
 ): Promise<OutboxDeliveryResult> {
   const now = options.now?.() ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(now))) throw new Error("invalid_outbox_delivery_timestamp");
+  const retryDelay = options.retryDelayMs ?? 30_000;
+  if (!Number.isInteger(retryDelay) || retryDelay < 1_000 || retryDelay > 24 * 60 * 60_000) {
+    throw new Error("invalid_outbox_retry_delay");
+  }
 
   const claimed = await claimNextOutboxMessage(db, {
     now,
@@ -71,7 +75,7 @@ async function deliverClaimed(
   };
 
   const recipient = await db.prepare(
-    "SELECT telegram_user_id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
+    "SELECT telegram_user_id FROM users WHERE id = ? AND status IN ('pending', 'active') LIMIT 1",
   ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
 
   if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
@@ -109,27 +113,27 @@ async function deliverClaimed(
   }
 
   if (result.status === "permanent_failure") {
-    return fail(result.errorCode);
+    return fail(safeErrorCode(result.errorCode));
   }
 
   if (result.status === "unknown") {
     const changed = await markOutboxUnknown(
-      db, claimed.id, claimed.lease_token, result.errorCode, { now },
+      db, claimed.id, claimed.lease_token, safeErrorCode(result.errorCode), { now },
     );
     return changed
-      ? { status: "unknown", outboxId: claimed.id, errorCode: result.errorCode }
+      ? { status: "unknown", outboxId: claimed.id, errorCode: safeErrorCode(result.errorCode) }
       : { status: "lease_lost", outboxId: claimed.id };
   }
 
-  const delay = options.retryDelayMs ?? 30_000;
-  if (!Number.isInteger(delay) || delay < 1_000 || delay > 24 * 60 * 60_000) {
-    throw new Error("invalid_outbox_retry_delay");
-  }
-  const nextAttemptAt = new Date(Date.parse(now) + delay).toISOString();
+  const nextAttemptAt = new Date(Date.parse(now) + retryDelay).toISOString();
   const changed = await retryOutboxMessage(
-    db, claimed.id, claimed.lease_token, nextAttemptAt, result.errorCode, { now },
+    db, claimed.id, claimed.lease_token, nextAttemptAt, safeErrorCode(result.errorCode), { now },
   );
   return changed
     ? { status: "retry_scheduled", outboxId: claimed.id, nextAttemptAt }
     : { status: "lease_lost", outboxId: claimed.id };
+}
+
+function safeErrorCode(value: string): string {
+  return /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : "transport_error";
 }
