@@ -6,6 +6,7 @@ import {
   retryInteractiveOutboxOperation,
   type ClaimedInteractiveOutboxOperation,
 } from "./interactive-outbox";
+import { loadSpecialistCategoryMenu } from "./specialist-category-menu";
 
 export interface InteractiveTelegramPayload {
   text: string;
@@ -36,6 +37,11 @@ export interface InteractiveOutboxDeliveryOptions {
   leaseDurationMs?: number;
   leaseToken?: string;
   maxAttempts?: number;
+  renderCategoryMenu?: (
+    db: D1Database,
+    specialistUserId: string,
+    page: number,
+  ) => Promise<InteractiveTelegramPayload>;
 }
 
 export type InteractiveOutboxDeliveryResult =
@@ -54,31 +60,6 @@ function validTransportResult(value: unknown): value is InteractiveTelegramTrans
     candidate.status === "permanent_failure" || candidate.status === "unknown") &&
     typeof candidate.errorCode === "string" &&
     /^[a-z][a-z0-9_]{0,63}$/.test(candidate.errorCode);
-}
-
-function parsePayload(value: unknown): InteractiveTelegramPayload | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (typeof record.text !== "string" || record.text.length < 1 || record.text.length > 4096) return null;
-  if (typeof record.replyMarkup !== "object" || record.replyMarkup === null ||
-      Array.isArray(record.replyMarkup)) return null;
-  const markup = record.replyMarkup as Record<string, unknown>;
-  if (!Array.isArray(markup.inline_keyboard) || markup.inline_keyboard.length > 100) return null;
-  const keyboard: InteractiveTelegramPayload["replyMarkup"]["inline_keyboard"] = [];
-  for (const row of markup.inline_keyboard) {
-    if (!Array.isArray(row) || row.length > 8) return null;
-    const buttons: Array<{ text: string; callback_data: string }> = [];
-    for (const button of row) {
-      if (typeof button !== "object" || button === null || Array.isArray(button)) return null;
-      const item = button as Record<string, unknown>;
-      if (typeof item.text !== "string" || item.text.length < 1 || item.text.length > 64 ||
-          typeof item.callback_data !== "string" ||
-          new TextEncoder().encode(item.callback_data).byteLength > 64) return null;
-      buttons.push({ text: item.text, callback_data: item.callback_data });
-    }
-    keyboard.push(buttons);
-  }
-  return { text: record.text, replyMarkup: { inline_keyboard: keyboard } };
 }
 
 function safeErrorCode(value: string): string {
@@ -187,14 +168,37 @@ async function deliverClaimed(
     return fail("interactive_payload_unavailable");
   }
 
-  let payload: InteractiveTelegramPayload | null = null;
-  try { payload = parsePayload(JSON.parse(payloadRow.payload_json)); } catch { payload = null; }
-  if (!payload) return fail("interactive_payload_invalid");
-
   if (!claimed.recipient_user_id || !claimed.telegram_message_id ||
       claimed.callback_query_id !== null || payloadRow.recipient_user_id !== claimed.recipient_user_id) {
     return fail("interactive_target_invalid");
   }
+
+  let page = 0;
+  try {
+    const spec: unknown = JSON.parse(payloadRow.payload_json);
+    if (typeof spec !== "object" || spec === null || Array.isArray(spec) ||
+        (spec as Record<string, unknown>).kind !== "specialist_category_menu.v1" ||
+        !Number.isInteger((spec as Record<string, unknown>).page) ||
+        ((spec as Record<string, unknown>).page as number) < 0 ||
+        ((spec as Record<string, unknown>).page as number) > 99_999) {
+      return fail("interactive_payload_invalid");
+    }
+    page = (spec as { page: number }).page;
+  } catch {
+    return fail("interactive_payload_invalid");
+  }
+
+  let payload: InteractiveTelegramPayload;
+  try {
+    const menu = await (options.renderCategoryMenu ?? (async (database, specialistUserId, requestedPage) => {
+      const rendered = await loadSpecialistCategoryMenu(database, specialistUserId, requestedPage);
+      return { text: rendered.text, replyMarkup: rendered.replyMarkup };
+    }))(db, claimed.recipient_user_id, page);
+    payload = { text: menu.text, replyMarkup: menu.replyMarkup };
+  } catch {
+    return fail("interactive_payload_invalid");
+  }
+
   const recipient = await db.prepare(
     "SELECT telegram_user_id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
   ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
