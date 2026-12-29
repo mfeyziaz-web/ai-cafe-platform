@@ -87,7 +87,7 @@ describe("inbox processor foundation", () => {
     );
   });
 
-  it("retries only explicit transient handler errors and stops at the limit", async () => {
+  it("retries explicit transient handler errors and stops at the limit", async () => {
     const retry = vi.fn().mockResolvedValue(true);
     const fail = vi.fn().mockResolvedValue(true);
     const handler = vi.fn().mockRejectedValue(new RetryableInboxProcessingError());
@@ -140,6 +140,23 @@ describe("inbox processor foundation", () => {
       status: "failed", errorCode: "handler_failed", stateChanged: true,
     });
     expect(fail).toHaveBeenCalledOnce();
+  });
+
+  it("does not invoke a handler after recovered worker crashes exceed the attempt cap", async () => {
+    const fail = vi.fn().mockResolvedValue(true);
+    const handler = vi.fn();
+    const result = await processClaimedInboxUpdate(
+      db, claimed(JSON.stringify({ update_id: 123, message: {} }), 6),
+      { now, maxAttempts: 5, handlers: { message: handler }, dependencies: { fail } },
+    );
+
+    expect(result).toEqual({
+      status: "failed", errorCode: "retry_limit_reached", stateChanged: true,
+    });
+    expect(fail).toHaveBeenCalledWith(
+      db, "123", "lease_token_123456789", "retry_limit_reached", { now },
+    );
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it("bubbles up atomic commit failures so the lease can expire and recover", async () => {
