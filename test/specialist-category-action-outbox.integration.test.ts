@@ -128,7 +128,8 @@ describe("D1 integration: specialist category action outbox", () => {
     const payload = await db.prepare(
       "SELECT payload_json FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
     ).bind(userId).first<{ payload_json: string }>();
-    expect(payload?.payload_json).not.toContain(categoryId);
+    expect(payload?.payload_json).toContain('"selectedCount":0');
+    expect(payload?.payload_json).toContain(`sc1:add:${categoryId}`);
 
     const operations = await db.prepare(
       "SELECT operation_type FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?)",
