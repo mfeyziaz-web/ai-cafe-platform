@@ -138,9 +138,10 @@ describe("interactive outbox delivery", () => {
   });
 
   it("acknowledges callback queries without exposing a recipient chat address", async () => {
-    const { db } = database(editOperation({
+    const { db, calls } = database(editOperation({
       operation_type: "answer_callback_query",
       recipient_user_id: null,
+      template_key: "callback.ack.v1",
       telegram_message_id: null,
       callback_query_id: "callback_query_123",
     }));
@@ -154,5 +155,6 @@ describe("interactive outbox delivery", () => {
 
     expect(result).toEqual({ status: "sent", outboxId: "interactive_op_0001" });
     expect(answerCallbackQuery).toHaveBeenCalledWith({ callbackQueryId: "callback_query_123" });
+    expect(calls.some((sql) => sql.includes("FROM telegram_interactive_payloads"))).toBe(false);
   });
 });
