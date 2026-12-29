@@ -82,7 +82,10 @@ describe("D1 integration: specialist category action outbox", () => {
     const payload = await db.prepare(
       "SELECT payload_json FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
     ).bind(userId).first<{ payload_json: string }>();
-    expect(payload?.payload_json).toContain(categoryId);
+    expect(JSON.parse(payload?.payload_json ?? "{}")).toEqual({
+      kind: "specialist_category_menu.v1",
+      page: 0,
+    });
   });
 
   it("rolls back the preference and outbox intents when any atomic effect fails", async () => {
@@ -128,8 +131,10 @@ describe("D1 integration: specialist category action outbox", () => {
     const payload = await db.prepare(
       "SELECT payload_json FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
     ).bind(userId).first<{ payload_json: string }>();
-    expect(payload?.payload_json).toContain("انتخاب‌شده: 0");
-    expect(payload?.payload_json).toContain(`sc1:add:${categoryId}`);
+    expect(JSON.parse(payload?.payload_json ?? "{}")).toEqual({
+      kind: "specialist_category_menu.v1",
+      page: 0,
+    });
 
     const operations = await db.prepare(
       "SELECT operation_type FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?)",
