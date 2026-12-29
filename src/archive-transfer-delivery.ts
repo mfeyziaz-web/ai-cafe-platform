@@ -4,7 +4,6 @@ import {
   markArchiveTransferSent,
   markArchiveTransferUnknown,
   retryArchiveTransfer,
-  type ClaimedArchiveTransfer,
 } from "./archive-transfer-runner";
 import type { TelegramArchiveCopyResult } from "./telegram-archive-transport";
 
