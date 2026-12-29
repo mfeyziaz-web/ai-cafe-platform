@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { enqueueArchiveTransfer } from "../src/archive-transfer-queue";
+import {
+  claimNextArchiveTransfer,
+  markArchiveTransferSent,
+  recoverExpiredArchiveTransfers,
+} from "../src/archive-transfer-runner";
 
 const db = (env as unknown as { DB: D1Database }).DB;
 const stamp = "2026-12-29T10:00:00.000Z";
@@ -94,5 +99,45 @@ describe("archive transfer queue", () => {
       kind: "project_attachment", ownerUserId: prefix + "owner",
       sourceChatId: "-", sourceMessageId: "79", now: stamp,
     })).rejects.toThrow("invalid_archive_transfer_source");
+  });
+
+  it("claims a queued transfer and records a confirmed destination message", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "claim-job", idempotencyKey: prefix + "claim-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "80", now: stamp,
+    });
+    const claimed = await claimNextArchiveTransfer(db, {
+      now: stamp, leaseToken: "archive_queue_lease_0001",
+    });
+    expect(claimed?.id).toBe(prefix + "claim-job");
+    expect(claimed?.status).toBeUndefined();
+    expect(await markArchiveTransferSent(
+      db, prefix + "claim-job", "archive_queue_lease_0001", "901", 
+      { now: new Date(Date.parse(stamp) + 1_000).toISOString() },
+    )).toBe(true);
+    const saved = await db.prepare(
+      "SELECT status, destination_message_id FROM telegram_archive_transfer_jobs WHERE id = ?",
+    ).bind(prefix + "claim-job").first<{ status: string; destination_message_id: string }>();
+    expect(saved).toEqual({ status: "sent", destination_message_id: "901" });
+  });
+
+  it("moves an expired sending lease to unknown instead of retrying it", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "expired-job", idempotencyKey: prefix + "expired-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "81", now: stamp,
+    });
+    await claimNextArchiveTransfer(db, {
+      now: stamp, leaseDurationMs: 10_000, leaseToken: "archive_queue_lease_0002",
+    });
+    const recovered = await recoverExpiredArchiveTransfers(db, {
+      now: new Date(Date.parse(stamp) + 10_000).toISOString(),
+    });
+    expect(recovered).toBe(1);
+    const saved = await db.prepare(
+      "SELECT status, error_code FROM telegram_archive_transfer_jobs WHERE id = ?",
+    ).bind(prefix + "expired-job").first<{ status: string; error_code: string }>();
+    expect(saved).toEqual({ status: "unknown", error_code: "delivery_lease_expired" });
   });
 });
