@@ -3,7 +3,7 @@ import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
 import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
-import { runInteractiveOutboxBatch } from "./interactive-outbox-scheduler";
+import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
 
 export interface Env {
@@ -86,16 +86,19 @@ const worker = {
       },
     });
 
-    // Explicit opt-in is required. Missing flag OR missing token keeps delivery inert.
-    if (env.TELEGRAM_INTERACTIVE_DELIVERY_ENABLED !== "true" || !env.TELEGRAM_BOT_TOKEN) {
-      return;
-    }
-
-    const transport = createTelegramInteractiveTransport({ botToken: env.TELEGRAM_BOT_TOKEN });
-    await runInteractiveOutboxBatch(
-      true,
-      () => deliverNextInteractiveOutboxOperation(env.DB!, transport),
-      5,
+    // The activation helper must approve both settings before transport construction
+    // or the first outbox claim can happen.
+    await runInteractiveOutboxIfConfigured(
+      env.TELEGRAM_INTERACTIVE_DELIVERY_ENABLED,
+      env.TELEGRAM_BOT_TOKEN,
+      async (botToken) => {
+        const transport = createTelegramInteractiveTransport({ botToken });
+        await runInteractiveOutboxBatch(
+          true,
+          () => deliverNextInteractiveOutboxOperation(env.DB!, transport),
+          5,
+        );
+      },
     );
   },
 
