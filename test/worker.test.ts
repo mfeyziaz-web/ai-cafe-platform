@@ -48,9 +48,19 @@ describe("Worker entrypoint", () => {
 
     await expect(worker.scheduled?.({} as ScheduledController, env)).resolves.toBeUndefined();
 
-    expect(statements[0]).toContain("UPDATE telegram_outbox");
-    expect(statements[0]).toContain("SET status = 'unknown'");
-    expect(statements[1]).toContain("UPDATE telegram_update_inbox");
+    const regularOutboxRecovery = statements.findIndex((sql) =>
+      sql.includes("UPDATE telegram_outbox") && sql.includes("SET status = 'unknown'"),
+    );
+    const interactiveOutboxRecovery = statements.findIndex((sql) =>
+      sql.includes("UPDATE telegram_outbox_operations") && sql.includes("SET status = 'unknown'"),
+    );
+    const inboxProcessing = statements.findIndex((sql) =>
+      sql.includes("UPDATE telegram_update_inbox"),
+    );
+
+    expect(regularOutboxRecovery).toBeGreaterThanOrEqual(0);
+    expect(interactiveOutboxRecovery).toBeGreaterThan(regularOutboxRecovery);
+    expect(inboxProcessing).toBeGreaterThan(interactiveOutboxRecovery);
   });
 
   it("returns a JSON health response", async () => {
