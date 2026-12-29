@@ -83,6 +83,7 @@ export function createInteractiveOutboxReviewHandler(db: D1Database): InboxUpdat
         AND ((? = 'sent' AND o.error_code IS NULL) OR
              (? = 'failed' AND o.error_code = 'admin_confirmed_not_sent'))
       WHERE u.telegram_user_id = ? AND u.status = 'active'
+        AND changes() = 1
     `).bind(
       `outbox_review_${crypto.randomUUID()}`, action, command.reason,
       JSON.stringify({ decision: command.decision }), now,
