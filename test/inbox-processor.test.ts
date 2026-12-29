@@ -113,6 +113,35 @@ describe("inbox processor foundation", () => {
     expect(fail).toHaveBeenCalledOnce();
   });
 
+  it("retries unexpected handler and D1 read failures before bounded terminal failure", async () => {
+    const retry = vi.fn().mockResolvedValue(true);
+    const fail = vi.fn().mockResolvedValue(true);
+    const handler = vi.fn().mockRejectedValue(new Error("D1 temporarily unavailable"));
+    const update = JSON.stringify({ update_id: 123, message: {} });
+
+    const scheduled = await processClaimedInboxUpdate(
+      db, claimed(update, 2),
+      { now, handlers: { message: handler }, dependencies: { retry, fail } },
+    );
+    expect(scheduled).toEqual({
+      status: "retry_scheduled", nextAttemptAt: "2026-12-28T12:00:10.000Z",
+    });
+    expect(retry).toHaveBeenCalledWith(
+      db, "123", "lease_token_123456789",
+      "2026-12-28T12:00:10.000Z", "transient_handler_error", { now },
+    );
+    expect(fail).not.toHaveBeenCalled();
+
+    const exhausted = await processClaimedInboxUpdate(
+      db, claimed(update, 5),
+      { now, maxAttempts: 5, handlers: { message: handler }, dependencies: { retry, fail } },
+    );
+    expect(exhausted).toEqual({
+      status: "failed", errorCode: "handler_failed", stateChanged: true,
+    });
+    expect(fail).toHaveBeenCalledOnce();
+  });
+
   it("bubbles up atomic commit failures so the lease can expire and recover", async () => {
     const handler = vi.fn().mockResolvedValue({ domainEffects: [] });
     const commit = vi.fn().mockRejectedValue(new Error("storage"));
