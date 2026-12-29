@@ -23,8 +23,8 @@ function update(action: "add" | "remove", updateId: number) {
 async function cleanup() {
   await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?, ?, ?, ?, ?)")
     .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103").run();
-  await db.prepare("DELETE FROM telegram_interactive_payloads WHERE id LIKE ?")
-    .bind(prefix + "%").run();
+  await db.prepare("DELETE FROM telegram_interactive_payloads WHERE recipient_user_id = ?")
+    .bind(userId).run();
   await db.prepare("DELETE FROM specialist_category_preferences WHERE specialist_user_id = ?")
     .bind(userId).run();
   await db.prepare("DELETE FROM identity_verifications WHERE user_id = ?").bind(userId).run();
@@ -69,9 +69,9 @@ describe("D1 integration: specialist category action outbox", () => {
     const operations = await db.prepare(`
       SELECT operation_type, template_key, status
       FROM telegram_outbox_operations
-      WHERE idempotency_key LIKE ?
+      WHERE idempotency_key IN (?, ?)
       ORDER BY operation_type
-    `).bind("sc1_ack_880101").all();
+    `).bind("sc1_ack_880101", "sc1_edit_880101").all();
     expect(operations.results).toHaveLength(2);
     expect(operations.results).toEqual(expect.arrayContaining([
       expect.objectContaining({ operation_type: "answer_callback_query", template_key: "callback.ack.v1", status: "pending" }),
