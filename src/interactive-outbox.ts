@@ -72,7 +72,7 @@ function validateOperation(operation: NewInteractiveOutboxOperation): void {
 
   if (operation.operationType === "answer_callback_query") {
     if (operation.recipientUserId !== undefined || operation.telegramMessageId !== undefined ||
-        !operation.callbackQueryId || !/^[\\x21-\\x7E]{1,256}$/.test(operation.callbackQueryId)) {
+        !operation.callbackQueryId || !/^[\x21-\x7E]{1,256}$/.test(operation.callbackQueryId)) {
       throw new Error("invalid_interactive_callback_target");
     }
     return;
