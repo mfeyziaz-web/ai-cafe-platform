@@ -78,7 +78,7 @@ function callbackOperation(overrides: Record<string, unknown> = {}) {
 
 describe("interactive outbox delivery", () => {
   it("edits only the recipient's own message using the stored allow-listed payload", async () => {
-    const { db } = database(editOperation());
+    const { db, calls } = database(editOperation());
     const editMessageText = vi.fn(async () => ({ status: "sent" as const }));
     const transport: InteractiveTelegramTransport = {
       answerCallbackQuery: vi.fn(async () => ({ status: "sent" as const })),
@@ -94,6 +94,9 @@ describe("interactive outbox delivery", () => {
       text: "دسته‌بندی‌ها",
       replyMarkup: { inline_keyboard: [[{ text: "مهندسی", callback_data: "sc1:add:category_01" }]] },
     });
+    const claimSql = calls.find((sql) => sql.includes("RETURNING id, idempotency_key, operation_type"));
+    expect(claimSql).toContain("NOT EXISTS");
+    expect(claimSql).toContain("earlier.status IN ('pending', 'sending', 'unknown')");
   });
 
   it("renders the menu through the fresh-state renderer after reading the payload specification", async () => {
