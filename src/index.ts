@@ -2,6 +2,7 @@ import { processInboxBatch } from "./inbox-runner";
 import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
+import { createInteractiveOutboxReviewHandler } from "./interactive-outbox-review-command";
 import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
 import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
@@ -81,7 +82,11 @@ const worker = {
     await processInboxBatch(env.DB, {
       maxBatchSize: 10,
       handlers: {
-        message: createStartRegistrationHandler(env.DB),
+        message: async (update, context) => {
+          const registration = await createStartRegistrationHandler(env.DB!)(update, context);
+          if (registration.domainEffects.length) return registration;
+          return createInteractiveOutboxReviewHandler(env.DB!)(update, context);
+        },
         callback_query: createSpecialistCategoryCallbackHandler(env.DB),
       },
     });
