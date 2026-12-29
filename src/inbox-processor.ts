@@ -123,6 +123,20 @@ export async function processClaimedInboxUpdate(
     review: options.dependencies?.review ?? moveInboxUpdateToReview,
   };
 
+  // A worker can crash after claiming an update, bypassing the handler's
+  // retry branch. The next lease claim increments attempt_count; once it is
+  // above the configured limit, stop before invoking the handler again.
+  if (claimed.attempt_count > maxAttempts) {
+    const changed = await dependencies.fail(
+      db, claimed.update_id, claimed.lease_token, "retry_limit_reached", { now },
+    );
+    return {
+      status: "failed",
+      errorCode: "retry_limit_reached",
+      stateChanged: changed,
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(claimed.payload_json);
