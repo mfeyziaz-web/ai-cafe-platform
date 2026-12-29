@@ -3,6 +3,7 @@ import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
 import { createInteractiveOutboxReviewHandler } from "./interactive-outbox-review-command";
+import { createListUnknownOutboxHandler } from "./list-unknown-outbox-command";
 import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
 import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
@@ -85,7 +86,9 @@ const worker = {
         message: async (update, context) => {
           const registration = await createStartRegistrationHandler(env.DB!)(update, context);
           if (registration.domainEffects.length) return registration;
-          return createInteractiveOutboxReviewHandler(env.DB!)(update, context);
+          const review = await createInteractiveOutboxReviewHandler(env.DB!)(update, context);
+          if (review.domainEffects.length) return review;
+          return createListUnknownOutboxHandler(env.DB!)(update, context);
         },
         callback_query: createSpecialistCategoryCallbackHandler(env.DB),
       },
