@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { enqueueArchiveTransfer } from "../src/archive-transfer-queue";
+import { deliverNextArchiveTransfer } from "../src/archive-transfer-delivery";
 import {
   claimNextArchiveTransfer,
   failArchiveTransfer,
@@ -178,6 +179,50 @@ describe("archive transfer queue", () => {
       "SELECT status, error_code FROM telegram_archive_transfer_jobs WHERE id = ?",
     ).bind(prefix + "retry-limit-job").first();
     expect(saved).toEqual({ status: "failed", error_code: "telegram_rate_limited" });
+  });
+
+
+  it("routes an identity document only to the identity archive destination", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "delivery-identity", idempotencyKey: prefix + "delivery-identity-key",
+      kind: "identity_document", ownerUserId: prefix + "owner",
+      identityVerificationId: prefix + "verification",
+      sourceChatId: "992001", sourceMessageId: "813", now: stamp,
+    });
+    const copyMessage = async (input: {
+      destinationChatId: string; sourceChatId: string; sourceMessageId: string;
+    }) => {
+      expect(input.destinationChatId).toBe("-1002222222222");
+      expect(input.sourceMessageId).toBe("813");
+      return { status: "sent" as const, destinationMessageId: "991" };
+    };
+    const outcome = await deliverNextArchiveTransfer(
+      db, { copyMessage },
+      { projectArchiveChatId: "-1001111111111", identityArchiveChatId: "-1002222222222" },
+      { now: stamp, leaseToken: "archive_delivery_lease_001" },
+    );
+    expect(outcome).toEqual({ status: "sent", jobId: prefix + "delivery-identity" });
+  });
+
+  it("does not claim or transfer to a missing identity archive destination", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "delivery-missing", idempotencyKey: prefix + "delivery-missing-key",
+      kind: "identity_document", ownerUserId: prefix + "owner",
+      identityVerificationId: prefix + "verification",
+      sourceChatId: "992001", sourceMessageId: "814", now: stamp,
+    });
+    const copyMessage = async () => {
+      throw new Error("must_not_call_transport");
+    };
+    const outcome = await deliverNextArchiveTransfer(
+      db, { copyMessage },
+      { projectArchiveChatId: "-1001111111111" },
+      { now: stamp, leaseToken: "archive_delivery_lease_002" },
+    );
+    expect(outcome).toEqual({
+      status: "failed", jobId: prefix + "delivery-missing",
+      errorCode: "archive_destination_unconfigured",
+    });
   });
 
   it("moves an expired sending lease to unknown instead of retrying it", async () => {
