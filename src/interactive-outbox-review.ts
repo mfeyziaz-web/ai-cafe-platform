@@ -17,7 +17,7 @@ export interface ResolveInteractiveOutboxUnknownInput {
 export async function resolveInteractiveOutboxUnknown(
   db: D1Database,
   input: ResolveInteractiveOutboxUnknownInput,
-): Promise<{ operationId: string; status: "sent" | "failed"; actorUserId: string }> {
+): Promise<{ operationId: string; status: "sent" | "failed" }> {
   if (!/^[a-zA-Z0-9_-]{8,128}$/.test(input.operationId) ||
       !/^\d{1,32}$/.test(input.trustedTelegramUserId)) {
     throw new Error("invalid_interactive_outbox_review_target");
@@ -60,22 +60,18 @@ export async function resolveInteractiveOutboxUnknown(
     FROM users u
     JOIN user_roles r ON r.user_id = u.id AND r.role = 'super_admin'
     JOIN telegram_outbox_operations o ON o.id = ?
-      AND o.operation_type = 'edit_message' AND o.status = ?
+      AND o.operation_type = 'edit_message' AND o.status = 'unknown'
     WHERE u.telegram_user_id = ? AND u.status = 'active'
   `).bind(
     `outbox_review_${crypto.randomUUID()}`, action, input.operationId, reason,
     JSON.stringify({ decision: input.decision }), now,
-    input.operationId, nextStatus, input.trustedTelegramUserId,
+    input.operationId, input.trustedTelegramUserId,
   );
 
-  const results = await db.batch([update, audit]);
+  const results = await db.batch([audit, update]);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new Error("interactive_outbox_review_not_authorized_or_conflict");
   }
 
-  const actor = await db.prepare(
-    "SELECT id FROM users WHERE telegram_user_id = ? AND status = 'active' LIMIT 1",
-  ).bind(input.trustedTelegramUserId).first<{ id: string }>();
-  if (!actor) throw new Error("interactive_outbox_review_not_authorized_or_conflict");
-  return { operationId: input.operationId, status: nextStatus, actorUserId: actor.id };
+  return { operationId: input.operationId, status: nextStatus };
 }
