@@ -37,7 +37,8 @@ export async function enqueueArchiveTransfer(
       !SAFE_ID.test(input.ownerUserId)) {
     throw new Error("invalid_archive_transfer_reference");
   }
-  if (!TELEGRAM_ID.test(input.sourceChatId) || !MESSAGE_ID.test(input.sourceMessageId)) {
+  if (!TELEGRAM_ID.test(input.sourceChatId) || !MESSAGE_ID.test(input.sourceMessageId) ||
+      !Number.isSafeInteger(Number(input.sourceMessageId)) || Number(input.sourceMessageId) < 1) {
     throw new Error("invalid_archive_transfer_source");
   }
 
