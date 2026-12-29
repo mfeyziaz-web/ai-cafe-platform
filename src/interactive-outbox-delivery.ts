@@ -86,9 +86,10 @@ function safeErrorCode(value: string): string {
 }
 
 /**
- * Delivers one interactive operation through an explicitly injected transport.
- * No default adapter is provided and the Worker does not invoke this module
- * until a later, separately reviewed integration step.
+ * Delivers one interactive operation through an injected transport.
+ * The scheduled Worker reaches this function only after the explicit
+ * activation gate accepts the feature flag and bot token. No transport
+ * request is made by this module unless the caller invokes the delivery path.
  */
 export async function deliverNextInteractiveOutboxOperation(
   db: D1Database,

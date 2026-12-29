@@ -42,9 +42,9 @@ async function readResponse(response: Response): Promise<TelegramApiResponse | n
 
 /**
  * Telegram Bot API adapter for interactive outbox operations.
- *
- * The adapter is inert until explicitly instantiated and called by a later
- * integration step. It never logs or returns the bot token or raw API body.
+ * It is constructed by the scheduled Worker only after the explicit
+ * feature-flag and non-blank-token activation gate succeeds.
+ * It never logs or returns the bot token or raw API body.
  */
 export function createTelegramInteractiveTransport(
   options: TelegramApiTransportOptions,

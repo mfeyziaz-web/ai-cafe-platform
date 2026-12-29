@@ -13,14 +13,18 @@ export type InteractiveOutboxActivationResult =
 /**
  * Enforces the Worker activation gate before constructing a transport or
  * attempting any queue claim. The callback receives the token only after
- * both explicit opt-in and a non-empty token are present.
+ * both explicit opt-in and a non-blank token are present.
  */
 export async function runInteractiveOutboxIfConfigured(
   featureFlag: string | undefined,
   botToken: string | undefined,
   run: (token: string) => Promise<void>,
 ): Promise<InteractiveOutboxActivationResult> {
-  if (featureFlag !== "true" || typeof botToken !== "string" || botToken.length === 0) {
+  if (
+    featureFlag !== "true" ||
+    typeof botToken !== "string" ||
+    botToken.trim().length === 0
+  ) {
     return { status: "disabled" };
   }
   await run(botToken);
