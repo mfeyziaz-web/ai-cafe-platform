@@ -146,12 +146,26 @@ export async function claimNextInteractiveOutboxOperation(
         updated_at = ?,
         error_code = NULL
     WHERE id = (
-      SELECT id FROM telegram_outbox_operations
-      WHERE status = 'pending'
-        AND (next_attempt_at IS NULL OR julianday(next_attempt_at) <= julianday(?))
+      SELECT candidate.id FROM telegram_outbox_operations candidate
+      WHERE candidate.status = 'pending'
+        AND (candidate.next_attempt_at IS NULL OR julianday(candidate.next_attempt_at) <= julianday(?))
+        AND (
+          candidate.operation_type <> 'edit_message'
+          OR NOT EXISTS (
+            SELECT 1 FROM telegram_outbox_operations earlier
+            WHERE earlier.operation_type = 'edit_message'
+              AND earlier.recipient_user_id = candidate.recipient_user_id
+              AND earlier.telegram_message_id = candidate.telegram_message_id
+              AND earlier.status IN ('pending', 'sending', 'unknown')
+              AND (
+                julianday(earlier.created_at) < julianday(candidate.created_at)
+                OR (earlier.created_at = candidate.created_at AND earlier.id < candidate.id)
+              )
+          )
+        )
       ORDER BY
-        CASE operation_type WHEN 'answer_callback_query' THEN 0 ELSE 1 END,
-        julianday(COALESCE(next_attempt_at, created_at)), created_at
+        CASE candidate.operation_type WHEN 'answer_callback_query' THEN 0 ELSE 1 END,
+        julianday(COALESCE(candidate.next_attempt_at, candidate.created_at)), candidate.created_at, candidate.id
       LIMIT 1
     )
     AND status = 'pending'
