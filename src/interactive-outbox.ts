@@ -1,4 +1,4 @@
-export type InteractiveOutboxOperationType = "edit_message" | "answer_callback_query";
+export type InteractiveOutboxOperationType = "edit_message" | "answer_callback_query" | "send_message";
 
 export interface NewInteractiveOutboxOperation {
   id: string;
