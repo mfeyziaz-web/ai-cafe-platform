@@ -45,7 +45,7 @@ export async function deliverNextArchiveTransfer(
     ? destinations.identityArchiveChatId
     : destinations.projectArchiveChatId;
 
-  if (!destinationChatId || !/^-?\\d{1,32}$/.test(destinationChatId)) {
+  if (!destinationChatId || !/^-?\d{1,32}$/.test(destinationChatId)) {
     const errorCode = "archive_destination_unconfigured";
     const failed = await failArchiveTransfer(db, job.id, job.lease_token, errorCode, { now: options.now });
     return failed
