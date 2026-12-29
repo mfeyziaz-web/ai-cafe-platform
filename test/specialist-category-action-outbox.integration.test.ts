@@ -107,19 +107,27 @@ describe("D1 integration: specialist category action outbox", () => {
     expect(payloads.results).toHaveLength(0);
   });
 
-  it("does not duplicate a preference when the same category action is applied twice", async () => {
+  it("does not duplicate category or outbox effects when the same update is replayed", async () => {
     const handler = createSpecialistCategoryCallbackHandler(db);
-    const result = await handler(update("add", 880103), {
-      updateId: "880103",
-      receivedAt: now,
-    });
-    await db.batch(result.domainEffects);
-    await db.prepare("INSERT INTO specialist_category_preferences (specialist_user_id, category_id, created_at) VALUES (?, ?, ?)")
-      .bind(userId, categoryId, now).run().catch(() => undefined);
+    const incoming = update("add", 880103);
+    const context = { updateId: "880103", receivedAt: now };
+    const first = await handler(incoming, context);
+    await db.batch(first.domainEffects);
 
-    const rows = await db.prepare(
+    const replay = await handler(incoming, context);
+    await expect(db.batch(replay.domainEffects)).rejects.toThrow();
+
+    const preferences = await db.prepare(
       "SELECT category_id FROM specialist_category_preferences WHERE specialist_user_id = ?",
     ).bind(userId).all();
-    expect(rows.results).toHaveLength(1);
+    const operations = await db.prepare(
+      "SELECT id FROM telegram_outbox_operations WHERE idempotency_key LIKE ?",
+    ).bind(prefix + "%").all();
+    const payloads = await db.prepare(
+      "SELECT id FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
+    ).bind(userId).all();
+    expect(preferences.results).toHaveLength(1);
+    expect(operations.results).toHaveLength(2);
+    expect(payloads.results).toHaveLength(1);
   });
 });
