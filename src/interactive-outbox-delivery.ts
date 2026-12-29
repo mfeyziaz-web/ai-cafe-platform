@@ -23,7 +23,7 @@ export type InteractiveTelegramTransportResult =
 
 export interface InteractiveTelegramTransport {
   answerCallbackQuery(input: { callbackQueryId: string }): Promise<InteractiveTelegramTransportResult>;
-  sendMessage(input: { chatId: string; text: string }): Promise<InteractiveTelegramTransportResult>;
+  sendMessage?(input: { chatId: string; text: string }): Promise<InteractiveTelegramTransportResult>;
   editMessageText(input: {
     chatId: string;
     messageId: string;
