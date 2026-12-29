@@ -3,7 +3,7 @@ import { loadSpecialistCategoryMenu } from "./specialist-category-menu";
 import { prepareInteractiveOutboxOperation } from "./interactive-outbox";
 
 export type SpecialistCategoryCallback =
-  | { status: "action"; action: "add" | "remove"; categoryId: string; telegramUserId: string }
+  | { status: "action"; action: "add" | "remove"; categoryId: string; telegramUserId: string; callbackQueryId: string; telegramMessageId: string }
   | {
       status: "page";
       page: number;
@@ -61,11 +61,19 @@ export function parseSpecialistCategoryCallback(update: unknown): SpecialistCate
     return { status: "ignore" };
   }
 
+  if (typeof query.id !== "string" || !SAFE_CALLBACK_QUERY_ID.test(query.id) ||
+      typeof query.message.message_id !== "number" ||
+      !Number.isSafeInteger(query.message.message_id) || query.message.message_id <= 0) {
+    return { status: "ignore" };
+  }
+
   return {
     status: "action",
     action: parts[1],
     categoryId: parts[2],
     telegramUserId: String(fromId),
+    callbackQueryId: query.id,
+    telegramMessageId: String(query.message.message_id),
   };
 }
 
@@ -161,6 +169,57 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
             )
         `).bind(parsed.categoryId, parsed.telegramUserId);
 
-    return { domainEffects: [statement] };
+    const specialist = await db.prepare(`
+      SELECT u.id
+      FROM users u
+      JOIN user_roles r ON r.user_id = u.id AND r.role = 'specialist'
+      WHERE u.telegram_user_id = ? AND u.status = 'active'
+        AND EXISTS (
+          SELECT 1 FROM identity_verifications v
+          WHERE v.user_id = u.id AND v.status = 'approved'
+        )
+      LIMIT 1
+    `).bind(parsed.telegramUserId).first<{ id: string }>();
+    if (!specialist) return { domainEffects: [] };
+
+    const menu = await loadSpecialistCategoryMenu(db, specialist.id, 0, {
+      action: parsed.action,
+      categoryId: parsed.categoryId,
+    });
+    const now = new Date().toISOString();
+    const payloadRef = crypto.randomUUID();
+    const expiresAt = new Date(Date.parse(now) + 15 * 60_000).toISOString();
+    const payloadInsert = db.prepare(`
+      INSERT INTO telegram_interactive_payloads (
+        id, recipient_user_id, template_key, payload_json, created_at, expires_at
+      ) VALUES (?, ?, 'specialist_category_menu.v1', ?, ?, ?)
+    `).bind(
+      payloadRef,
+      specialist.id,
+      JSON.stringify({ text: menu.text, replyMarkup: menu.replyMarkup }),
+      now,
+      expiresAt,
+    );
+    const ack = prepareInteractiveOutboxOperation(db, {
+      id: crypto.randomUUID(),
+      idempotencyKey: `sc1_ack_${context.updateId}`,
+      operationType: "answer_callback_query",
+      templateKey: "callback.ack.v1",
+      payloadRef,
+      callbackQueryId: parsed.callbackQueryId,
+      createdAt: now,
+    });
+    const edit = prepareInteractiveOutboxOperation(db, {
+      id: crypto.randomUUID(),
+      idempotencyKey: `sc1_edit_${context.updateId}`,
+      operationType: "edit_message",
+      templateKey: "specialist_category_menu.v1",
+      payloadRef,
+      recipientUserId: specialist.id,
+      telegramMessageId: parsed.telegramMessageId,
+      createdAt: now,
+    });
+
+    return { domainEffects: [statement, payloadInsert, ack, edit] };
   };
 }
