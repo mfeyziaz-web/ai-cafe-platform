@@ -144,7 +144,8 @@ async function deliverClaimed(
     template_key: string;
     payload_json: string;
   }>();
-  if (!payloadRow || payloadRow.template_key !== "specialist_category_menu.v1") {
+  if (!payloadRow || payloadRow.template_key !== "specialist_category_menu.v1" ||
+      claimed.template_key !== payloadRow.template_key) {
     return fail("interactive_payload_unavailable");
   }
 
