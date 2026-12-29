@@ -14,7 +14,6 @@ async function cleanup() {
   await db.prepare("DELETE FROM telegram_outbox_operations WHERE id = 'list_cmd_unknown_01' OR idempotency_key LIKE 'admin_unknown_71%'").run();
   await db.prepare("DELETE FROM user_roles WHERE user_id IN (?, ?)").bind(adminId, otherId).run();
   await db.prepare("DELETE FROM users WHERE id IN (?, ?)").bind(adminId, otherId).run();
-
 }
 
 async function seed() {
@@ -83,6 +82,14 @@ describe("private super-admin listunknown command", () => {
     });
     expect(nonAdmin.domainEffects).toHaveLength(0);
     expect(group.domainEffects).toHaveLength(0);
+  });
+
+  it("rejects commands explicitly addressed to a different bot", async () => {
+    const handler = createListUnknownOutboxHandler(db);
+    const result = await handler(update(adminTelegramId, "private", "/listunknown@OtherBot"), {
+      updateId: "7105", receivedAt: now,
+    });
+    expect(result.domainEffects).toHaveLength(0);
   });
 
   it("does not queue duplicate reports for a replayed inbox update", async () => {
