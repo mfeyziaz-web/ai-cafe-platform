@@ -15,10 +15,13 @@ function parseListCommand(update: Record<string, unknown>): ParsedListCommand | 
   const chatRecord = chat as Record<string, unknown>;
   const fromRecord = from as Record<string, unknown>;
   const senderId = fromRecord.id;
+  // No @botname suffix is accepted until it can be checked against this bot's
+  // configured username. Otherwise a command addressed to another bot could
+  // be processed here as an administrative command.
   if (chatRecord.type !== "private" || typeof senderId !== "number" ||
       !Number.isSafeInteger(senderId) || senderId < 1 ||
       chatRecord.id !== senderId || typeof record.text !== "string" ||
-      !/^\/listunknown(?:@[a-zA-Z0-9_]{5,32})?$/.test(record.text.trim())) return null;
+      record.text.trim() !== "/listunknown") return null;
   return { telegramUserId: String(senderId) };
 }
 
