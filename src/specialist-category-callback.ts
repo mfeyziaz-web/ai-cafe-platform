@@ -2,7 +2,7 @@ import type { InboxHandlerContext, InboxHandlerResult, InboxUpdateHandler } from
 import { prepareInteractiveOutboxOperation } from "./interactive-outbox";
 
 export type SpecialistCategoryCallback =
-  | { status: "action"; action: "add" | "remove"; categoryId: string; telegramUserId: string; callbackQueryId: string; telegramMessageId: string }
+  | { status: "action"; action: "add" | "remove"; categoryId: string; page: number; telegramUserId: string; callbackQueryId: string; telegramMessageId: string }
   | {
       status: "page";
       page: number;
@@ -54,9 +54,10 @@ export function parseSpecialistCategoryCallback(update: unknown): SpecialistCate
     };
   }
 
-  if (parts.length !== 3 || parts[0] !== "sc1" ||
+  if ((parts.length !== 3 && parts.length !== 4) || parts[0] !== "sc1" ||
       (parts[1] !== "add" && parts[1] !== "remove") ||
-      !SAFE_CATEGORY_ID.test(parts[2])) {
+      !SAFE_CATEGORY_ID.test(parts[2]) ||
+      (parts.length === 4 && !/^(0|[1-9][0-9]{0,4})$/.test(parts[3]))) {
     return { status: "ignore" };
   }
 
@@ -70,6 +71,7 @@ export function parseSpecialistCategoryCallback(update: unknown): SpecialistCate
     status: "action",
     action: parts[1],
     categoryId: parts[2],
+    page: parts.length === 4 ? Number(parts[3]) : 0,
     telegramUserId: String(fromId),
     callbackQueryId: query.id,
     telegramMessageId: String(query.message.message_id),
@@ -190,7 +192,7 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
     `).bind(
       payloadRef,
       specialist.id,
-      JSON.stringify({ kind: "specialist_category_menu.v1", page: 0 }),
+      JSON.stringify({ kind: "specialist_category_menu.v1", page: parsed.page }),
       now,
       expiresAt,
     );
