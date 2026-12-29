@@ -79,4 +79,20 @@ describe("archive transfer queue", () => {
       sourceChatId: "not-a-chat", sourceMessageId: "77", now: stamp,
     })).rejects.toThrow("invalid_archive_transfer_source");
   });
+
+  it("accepts a signed 32-digit Telegram chat ID and rejects a bare minus sign", async () => {
+    const signedChatId = "-" + "1".repeat(32);
+    const result = await enqueueArchiveTransfer(db, {
+      id: prefix + "signed-job", idempotencyKey: prefix + "signed-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: signedChatId, sourceMessageId: "78", now: stamp,
+    });
+    expect(result.status).toBe("pending");
+
+    await expect(enqueueArchiveTransfer(db, {
+      id: prefix + "minus-job", idempotencyKey: prefix + "minus-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "-", sourceMessageId: "79", now: stamp,
+    })).rejects.toThrow("invalid_archive_transfer_source");
+  });
 });
