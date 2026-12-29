@@ -7,6 +7,7 @@ import {
   markArchiveTransferSent,
   markArchiveTransferUnknown,
   recoverExpiredArchiveTransfers,
+  retryArchiveTransfer,
 } from "../src/archive-transfer-runner";
 
 const db = (env as unknown as { DB: D1Database }).DB;
