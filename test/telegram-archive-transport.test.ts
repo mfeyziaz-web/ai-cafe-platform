@@ -49,6 +49,18 @@ describe("Telegram archive copy transport", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+
+  it("rejects source message IDs that cannot be represented safely as Telegram numbers", async () => {
+    const fetcher = vi.fn(async () => response({ ok: true, result: { message_id: 902 } }));
+    const transport = createTelegramArchiveTransport({ botToken: token, fetcher });
+    await expect(transport.copyMessage({
+      destinationChatId: "-1001234567890",
+      sourceChatId: "123456789",
+      sourceMessageId: "9007199254740992",
+    })).resolves.toEqual({ status: "permanent_failure", errorCode: "telegram_invalid_target" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("classifies rate limits as retryable and definitive client errors as permanent", async () => {
     const rateLimited = createTelegramArchiveTransport({
       botToken: token,
