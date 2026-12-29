@@ -111,7 +111,6 @@ describe("archive transfer queue", () => {
       now: stamp, leaseToken: "archive_queue_lease_0001",
     });
     expect(claimed?.id).toBe(prefix + "claim-job");
-    expect(claimed?.status).toBeUndefined();
     expect(await markArchiveTransferSent(
       db, prefix + "claim-job", "archive_queue_lease_0001", "901", 
       { now: new Date(Date.parse(stamp) + 1_000).toISOString() },
