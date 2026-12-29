@@ -3,7 +3,9 @@ import { env } from "cloudflare:test";
 import { enqueueArchiveTransfer } from "../src/archive-transfer-queue";
 import {
   claimNextArchiveTransfer,
+  failArchiveTransfer,
   markArchiveTransferSent,
+  markArchiveTransferUnknown,
   recoverExpiredArchiveTransfers,
 } from "../src/archive-transfer-runner";
 
@@ -139,4 +141,51 @@ describe("archive transfer queue", () => {
     ).bind(prefix + "expired-job").first<{ status: string; error_code: string }>();
     expect(saved).toEqual({ status: "unknown", error_code: "delivery_lease_expired" });
   });
+  it("marks a definitively rejected transfer as failed and clears its lease", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "failed-job", idempotencyKey: prefix + "failed-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "82", now: stamp,
+    });
+    await claimNextArchiveTransfer(db, {
+      now: stamp, leaseToken: "archive_queue_lease_0003",
+    });
+    expect(await failArchiveTransfer(
+      db, prefix + "failed-job", "archive_queue_lease_0003", "telegram_forbidden",
+      { now: new Date(Date.parse(stamp) + 1_000).toISOString() },
+    )).toBe(true);
+    const saved = await db.prepare(
+      "SELECT status, error_code, lease_token, lease_expires_at FROM telegram_archive_transfer_jobs WHERE id = ?",
+    ).bind(prefix + "failed-job").first();
+    expect(saved).toEqual({
+      status: "failed", error_code: "telegram_forbidden",
+      lease_token: null, lease_expires_at: null,
+    });
+  });
+
+  it("marks an ambiguous delivery outcome unknown and never requeues it", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "unknown-job", idempotencyKey: prefix + "unknown-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "83", now: stamp,
+    });
+    await claimNextArchiveTransfer(db, {
+      now: stamp, leaseToken: "archive_queue_lease_0004",
+    });
+    expect(await markArchiveTransferUnknown(
+      db, prefix + "unknown-job", "archive_queue_lease_0004", "telegram_timeout",
+      { now: new Date(Date.parse(stamp) + 1_000).toISOString() },
+    )).toBe(true);
+    const saved = await db.prepare(
+      "SELECT status, error_code, lease_token FROM telegram_archive_transfer_jobs WHERE id = ?",
+    ).bind(prefix + "unknown-job").first();
+    expect(saved).toEqual({
+      status: "unknown", error_code: "telegram_timeout", lease_token: null,
+    });
+    expect(await claimNextArchiveTransfer(db, {
+      now: new Date(Date.parse(stamp) + 2_000).toISOString(),
+      leaseToken: "archive_queue_lease_0005",
+    })).toBeNull();
+  });
+
 });
