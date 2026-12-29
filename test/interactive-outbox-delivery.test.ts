@@ -5,6 +5,10 @@ import {
 } from "../src/interactive-outbox-delivery";
 
 const now = "2026-12-29T00:00:00.000Z";
+const renderCategoryMenu = async () => ({
+  text: "دسته‌بندی‌ها",
+  replyMarkup: { inline_keyboard: [[{ text: "مهندسی", callback_data: "sc1:add:category_01" }]] },
+});
 const payload = {
   recipient_user_id: "specialist_user_01",
   template_key: "specialist_category_menu.v1",
@@ -81,7 +85,7 @@ describe("interactive outbox delivery", () => {
       editMessageText,
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({ status: "sent", outboxId: "interactive_op_0001" });
     expect(editMessageText).toHaveBeenCalledWith({
@@ -92,6 +96,31 @@ describe("interactive outbox delivery", () => {
     });
   });
 
+  it("renders the menu through the fresh-state renderer after reading the payload specification", async () => {
+    const { db } = database(editOperation(), {
+      ...payload,
+      payload_json: JSON.stringify({ kind: "specialist_category_menu.v1", page: 3 }),
+    });
+    const renderCategoryMenu = vi.fn(async (_db: D1Database, userId: string, page: number) => ({
+      text: `fresh menu page ${page}`,
+      replyMarkup: { inline_keyboard: [[{ text: userId, callback_data: "sc1:add:category_01" }]] },
+    }));
+    const editMessageText = vi.fn(async () => ({ status: "sent" as const }));
+    const transport: InteractiveTelegramTransport = {
+      answerCallbackQuery: vi.fn(async () => ({ status: "sent" as const })),
+      editMessageText,
+    };
+
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, {
+      now: () => now,
+      renderCategoryMenu,
+    });
+
+    expect(result.status).toBe("sent");
+    expect(renderCategoryMenu).toHaveBeenCalledWith(db, "specialist_user_01", 3);
+    expect(editMessageText).toHaveBeenCalledWith(expect.objectContaining({ text: "fresh menu page 3" }));
+  });
+
   it("rejects a payload belonging to a different user before transport", async () => {
     const { db } = database(editOperation(), { ...payload, recipient_user_id: "another_user_0001" });
     const editMessageText = vi.fn(async () => ({ status: "sent" as const }));
@@ -100,7 +129,7 @@ describe("interactive outbox delivery", () => {
       editMessageText,
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({
       status: "failed",
@@ -117,7 +146,7 @@ describe("interactive outbox delivery", () => {
       editMessageText: vi.fn(async () => { throw new Error("network timeout"); }),
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({
       status: "unknown",
@@ -139,6 +168,7 @@ describe("interactive outbox delivery", () => {
     const result = await deliverNextInteractiveOutboxOperation(db, transport, {
       now: () => now,
       retryDelayMs: 10_000,
+      renderCategoryMenu,
     });
 
     expect(result).toEqual({
@@ -156,7 +186,7 @@ describe("interactive outbox delivery", () => {
       editMessageText: vi.fn(async () => ({ status: "sent" as const })),
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({ status: "sent", outboxId: "interactive_op_0001" });
     expect(answerCallbackQuery).toHaveBeenCalledWith({ callbackQueryId: "callback_query_123" });
@@ -177,6 +207,7 @@ describe("interactive outbox delivery", () => {
     const result = await deliverNextInteractiveOutboxOperation(db, transport, {
       now: () => now,
       retryDelayMs: 5_000,
+      renderCategoryMenu,
     });
 
     expect(result).toEqual({
@@ -197,7 +228,7 @@ describe("interactive outbox delivery", () => {
       editMessageText: vi.fn(async () => ({ status: "sent" as const })),
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({
       status: "unknown",
@@ -215,7 +246,7 @@ describe("interactive outbox delivery", () => {
       editMessageText: vi.fn(async () => ({ status: "sent" as const })),
     };
 
-    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now, renderCategoryMenu });
 
     expect(result).toEqual({
       status: "failed",
