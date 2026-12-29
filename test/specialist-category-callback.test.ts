@@ -21,6 +21,21 @@ describe("specialist category Telegram callback parsing", () => {
       status: "action",
       action: "add",
       categoryId,
+      page: 0,
+      telegramUserId: "123456",
+      callbackQueryId: "callback_1",
+      telegramMessageId: "10",
+    });
+  });
+
+  it("preserves the current page when a category is selected", () => {
+    expect(parseSpecialistCategoryCallback(update({
+      data: `sc1:add:${categoryId}:12`,
+    }))).toEqual({
+      status: "action",
+      action: "add",
+      categoryId,
+      page: 12,
       telegramUserId: "123456",
       callbackQueryId: "callback_1",
       telegramMessageId: "10",
