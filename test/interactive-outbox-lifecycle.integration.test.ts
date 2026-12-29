@@ -146,6 +146,26 @@ describe("D1 integration: interactive outbox lifecycle", () => {
     expect(second?.id).toBe("interactive_lifecycle_order_b");
   });
 
+  it("preserves insertion order when edits share the same timestamp", async () => {
+    await insertEdit("interactive_lifecycle_same_time_a", now);
+    await insertEdit("interactive_lifecycle_same_time_b", now);
+
+    const first = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_013",
+    });
+    expect(first?.id).toBe("interactive_lifecycle_same_time_a");
+    expect(await markInteractiveOutboxSent(
+      db, first!.id, first!.lease_token, { now },
+    )).toBe(true);
+
+    const second = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_014",
+    });
+    expect(second?.id).toBe("interactive_lifecycle_same_time_b");
+  });
+
   it("does not bypass an earlier edit with an ambiguous delivery outcome", async () => {
     await insertEdit("interactive_lifecycle_unknown_a", "2026-12-29T01:00:00.000Z");
     await insertEdit("interactive_lifecycle_unknown_b", "2026-12-29T01:00:01.000Z");
