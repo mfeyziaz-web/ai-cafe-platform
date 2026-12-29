@@ -69,7 +69,7 @@ describe("interactive outbox activation gate", () => {
     ["false", "bot-token", "explicitly disabled feature flag"],
     ["true", undefined, "missing bot token"],
     ["true", "", "empty bot token"],
-  ] as const)("does not invoke delivery for %s / %s (%s)", async (flag, token) => {
+  ] as const)("does not invoke delivery for %s / %s (%s)", async (flag, token, _reason) => {
     const run = vi.fn(async () => undefined);
     await expect(runInteractiveOutboxIfConfigured(flag, token, run)).resolves.toEqual({
       status: "disabled",
