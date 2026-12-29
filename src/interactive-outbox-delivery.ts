@@ -135,6 +135,43 @@ async function deliverClaimed(
       { status: "lease_lost", outboxId: claimed.id };
   };
 
+  // Callback acknowledgements have no recipient-owned message payload.
+  // Handle them before payload lookup; their allow-listed template is distinct.
+  if (claimed.operation_type === "answer_callback_query") {
+    if (claimed.template_key !== "callback.ack.v1" || !claimed.callback_query_id ||
+        claimed.recipient_user_id !== null || claimed.telegram_message_id !== null) {
+      return fail("interactive_target_invalid");
+    }
+
+    let result: unknown;
+    try {
+      result = await transport.answerCallbackQuery({ callbackQueryId: claimed.callback_query_id });
+    } catch {
+      return unknown("transport_outcome_unknown");
+    }
+    if (!validTransportResult(result)) return unknown("invalid_transport_result");
+    if (result.status === "sent") {
+      const changed = await markInteractiveOutboxSent(db, claimed.id, claimed.lease_token, { now });
+      return changed ? { status: "sent", outboxId: claimed.id } :
+        { status: "lease_lost", outboxId: claimed.id };
+    }
+    if (result.status === "unknown") return unknown(result.errorCode);
+    if (result.status === "permanent_failure") return fail(result.errorCode);
+    if (claimed.attempt_count >= maxAttempts) return fail("retry_limit_reached");
+
+    const nextAttemptAt = new Date(Date.parse(now) + retryDelay).toISOString();
+    const changed = await retryInteractiveOutboxOperation(
+      db, claimed.id, claimed.lease_token, nextAttemptAt, safeErrorCode(result.errorCode), { now },
+    );
+    return changed ? { status: "retry_scheduled", outboxId: claimed.id, nextAttemptAt } :
+      { status: "lease_lost", outboxId: claimed.id };
+  }
+
+  if (claimed.operation_type !== "edit_message" ||
+      claimed.template_key !== "specialist_category_menu.v1") {
+    return fail("interactive_target_invalid");
+  }
+
   const payloadRow = await db.prepare(`
     SELECT recipient_user_id, template_key, payload_json
     FROM telegram_interactive_payloads
@@ -154,32 +191,28 @@ async function deliverClaimed(
   try { payload = parsePayload(JSON.parse(payloadRow.payload_json)); } catch { payload = null; }
   if (!payload) return fail("interactive_payload_invalid");
 
-  let invoke: () => Promise<InteractiveTelegramTransportResult>;
-  if (claimed.operation_type === "answer_callback_query") {
-    if (!claimed.callback_query_id || claimed.recipient_user_id !== null ||
-        claimed.telegram_message_id !== null) return fail("interactive_target_invalid");
-    invoke = () => transport.answerCallbackQuery({ callbackQueryId: claimed.callback_query_id! });
-  } else {
-    if (!claimed.recipient_user_id || !claimed.telegram_message_id ||
-        claimed.callback_query_id !== null || payloadRow.recipient_user_id !== claimed.recipient_user_id) {
-      return fail("interactive_target_invalid");
-    }
-    const recipient = await db.prepare(
-      "SELECT telegram_user_id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
-    ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
-    if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
-      return fail("recipient_unavailable");
-    }
-    invoke = () => transport.editMessageText({
-      chatId: recipient.telegram_user_id,
-      messageId: claimed.telegram_message_id!,
-      text: payload!.text,
-      replyMarkup: payload!.replyMarkup,
-    });
+  if (!claimed.recipient_user_id || !claimed.telegram_message_id ||
+      claimed.callback_query_id !== null || payloadRow.recipient_user_id !== claimed.recipient_user_id) {
+    return fail("interactive_target_invalid");
+  }
+  const recipient = await db.prepare(
+    "SELECT telegram_user_id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
+  ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
+  if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
+    return fail("recipient_unavailable");
   }
 
   let result: unknown;
-  try { result = await invoke(); } catch { return unknown("transport_outcome_unknown"); }
+  try {
+    result = await transport.editMessageText({
+      chatId: recipient.telegram_user_id,
+      messageId: claimed.telegram_message_id,
+      text: payload.text,
+      replyMarkup: payload.replyMarkup,
+    });
+  } catch {
+    return unknown("transport_outcome_unknown");
+  }
   if (!validTransportResult(result)) return unknown("invalid_transport_result");
   if (result.status === "sent") {
     const changed = await markInteractiveOutboxSent(db, claimed.id, claimed.lease_token, { now });
