@@ -114,11 +114,11 @@ export function createTelegramInteractiveTransport(
       return call(
         "sendMessage",
         { chat_id: input.chatId, text: input.text, disable_web_page_preview: true },
-        (value) => typeof value === "object" && value !== null &&
-          !Array.isArray(value) &&
-          typeof (value as Record<string, unknown>).message_id === "number" &&
-          Number.isSafeInteger((value as Record<string, unknown>).message_id) &&
-          (value as Record<string, unknown>).message_id > 0,
+        (value) => {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+          const messageId = (value as Record<string, unknown>).message_id;
+          return typeof messageId === "number" && Number.isSafeInteger(messageId) && messageId > 0;
+        },
       );
     },
 
