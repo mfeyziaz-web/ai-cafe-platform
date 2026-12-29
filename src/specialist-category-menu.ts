@@ -87,11 +87,12 @@ export function buildSpecialistCategoryMenu(
   };
 }
 
-/** Loads only active category labels and this specialist's selected IDs. */
+/** Loads active categories and predicts an optional pending preference change for an atomic menu edit. */
 export async function loadSpecialistCategoryMenu(
   db: D1Database,
   specialistUserId: string,
   page = 0,
+  pendingChange?: { action: "add" | "remove"; categoryId: string },
 ): Promise<SpecialistCategoryMenu> {
   const eligible = await db.prepare(`
     SELECT u.id
@@ -127,9 +128,24 @@ export async function loadSpecialistCategoryMenu(
   if (!categoryResult.success || !preferenceResult.success) {
     throw new Error("specialist_category_preferences_storage_error");
   }
-  return buildSpecialistCategoryMenu(
-    categoryResult.results ?? [],
-    preferenceResult.results ?? [],
-    page,
-  );
+  const categories = categoryResult.results ?? [];
+  const preferences = [...(preferenceResult.results ?? [])];
+  if (pendingChange) {
+    const exists = preferences.some((item) => item.categoryId === pendingChange.categoryId);
+    if (pendingChange.action === "remove") {
+      for (let index = preferences.length - 1; index >= 0; index -= 1) {
+        if (preferences[index].categoryId === pendingChange.categoryId) preferences.splice(index, 1);
+      }
+    } else if (!exists && preferences.length < 50) {
+      const category = categories.find((item) => item.id === pendingChange.categoryId);
+      if (category) {
+        preferences.push({
+          categoryId: category.id,
+          categoryName: category.name,
+          parentCategoryId: category.parentId,
+        });
+      }
+    }
+  }
+  return buildSpecialistCategoryMenu(categories, preferences, page);
 }
