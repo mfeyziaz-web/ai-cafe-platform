@@ -22,7 +22,7 @@ function update(action: "add" | "remove", updateId: number, targetCategoryId = c
 
 async function cleanup() {
   await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?, ?, ?, ?, ?)")
-    .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103", "sc1_ack_880104", "sc1_edit_880104", "sc1_ack_880105", "sc1_edit_880105").run();
+    .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103", "sc1_ack_880104", "sc1_edit_880104", "sc1_ack_880105", "sc1_edit_880105", "sc1_ack_880106", "sc1_edit_880106", "sc1_ack_880107", "sc1_edit_880107").run();
   await db.prepare("DELETE FROM telegram_interactive_payloads WHERE recipient_user_id = ?")
     .bind(userId).run();
   await db.prepare("DELETE FROM specialist_category_preferences WHERE specialist_user_id = ?")
@@ -30,7 +30,7 @@ async function cleanup() {
   await db.prepare("DELETE FROM identity_verifications WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM user_roles WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
-  await db.prepare("DELETE FROM categories WHERE id LIKE 'capcat_%'").run();
+  await db.prepare("DELETE FROM categories WHERE id LIKE 'capcat_%' OR id LIKE 'caprace_%'").run();
   await db.prepare("DELETE FROM categories WHERE id = ?").bind(categoryId).run();
 }
 
@@ -161,6 +161,35 @@ describe("D1 integration: specialist category action outbox", () => {
     ).bind(userId, categoryId).first();
     expect(count?.count).toBe(50);
     expect(target).toBeNull();
+  });
+
+  it("keeps the 50-category cap under two concurrent add callbacks", async () => {
+    const existingIds = Array.from({ length: 49 }, (_, index) => `caprace_${String(index).padStart(3, "0")}`);
+    const candidateIds = ["caprace_candidate_a", "caprace_candidate_b"];
+    for (const id of [...existingIds, ...candidateIds]) {
+      await db.prepare("INSERT INTO categories (id, slug, name) VALUES (?, ?, ?)")
+        .bind(id, id, `Concurrent category ${id}`).run();
+    }
+    for (const id of existingIds) {
+      await db.prepare(
+        "INSERT INTO specialist_category_preferences (specialist_user_id, category_id, created_at) VALUES (?, ?, ?)",
+      ).bind(userId, id, now).run();
+    }
+
+    const handler = createSpecialistCategoryCallbackHandler(db);
+    const [first, second] = await Promise.all([
+      handler(update("add", 880106, candidateIds[0]), { updateId: "880106", receivedAt: now }),
+      handler(update("add", 880107, candidateIds[1]), { updateId: "880107", receivedAt: now }),
+    ]);
+    await Promise.all([
+      db.batch(first.domainEffects),
+      db.batch(second.domainEffects),
+    ]);
+
+    const count = await db.prepare(
+      "SELECT COUNT(*) AS count FROM specialist_category_preferences WHERE specialist_user_id = ?",
+    ).bind(userId).first<{ count: number }>();
+    expect(count?.count).toBe(50);
   });
 
   it("does not duplicate category or outbox effects when the same update is replayed", async () => {
