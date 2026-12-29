@@ -20,7 +20,7 @@ function response(body: unknown, status = 200): Response {
 
 describe("Telegram interactive API transport", () => {
   it("sends an editMessageText request with the expected Telegram payload", async () => {
-    const fetcher = vi.fn(async () => response({ ok: true, result: { message_id: 42 } }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ ok: true, result: { message_id: 42 } }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
     const result = await transport.editMessageText(messageInput);
@@ -42,7 +42,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("answers callback queries using only the callback query identifier", async () => {
-    const fetcher = vi.fn(async () => response({ ok: true, result: true }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ ok: true, result: true }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
     const result = await transport.answerCallbackQuery({ callbackQueryId: "callback_query_123" });
@@ -56,7 +56,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("classifies an explicit rate limit as retryable", async () => {
-    const fetcher = vi.fn(async () =>
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       response({ ok: false, error_code: 429, description: "Too Many Requests" }, 429));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
@@ -65,7 +65,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("classifies a definitive client rejection as permanent", async () => {
-    const fetcher = vi.fn(async () =>
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       response({ ok: false, error_code: 400, description: "Bad Request" }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
@@ -74,7 +74,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("treats server errors as unknown to avoid duplicate operations", async () => {
-    const fetcher = vi.fn(async () =>
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       response({ ok: false, error_code: 500, description: "Internal Server Error" }, 500));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
@@ -83,7 +83,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("treats network exceptions as ambiguous", async () => {
-    const fetcher = vi.fn(async () => { throw new Error("network timeout"); });
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => { throw new Error("network timeout"); });
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
     await expect(transport.answerCallbackQuery({ callbackQueryId: "callback_query_123" }))
@@ -91,7 +91,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("rejects malformed success receipts as unknown", async () => {
-    const fetcher = vi.fn(async () => response({ ok: true, result: { message_id: 41 } }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ ok: true, result: { message_id: 41 } }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
     await expect(transport.editMessageText(messageInput))
@@ -99,7 +99,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("rejects invalid targets without making a network request", async () => {
-    const fetcher = vi.fn(async () => response({ ok: true, result: true }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ ok: true, result: true }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
     await expect(transport.answerCallbackQuery({ callbackQueryId: "bad id" }))
@@ -108,7 +108,7 @@ describe("Telegram interactive API transport", () => {
   });
 
   it("does not expose raw API descriptions or the token in result values", async () => {
-    const fetcher = vi.fn(async () =>
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       response({ ok: false, error_code: 400, description: `token ${token}` }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
