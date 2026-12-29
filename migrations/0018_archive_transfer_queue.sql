@@ -11,7 +11,10 @@ CREATE TABLE telegram_archive_transfer_jobs (
   owner_user_id TEXT NOT NULL,
   identity_verification_id TEXT,
   source_chat_id TEXT NOT NULL CHECK (
-    length(source_chat_id) BETWEEN 1 AND 32 AND source_chat_id NOT GLOB '*[^0-9-]*'
+    length(source_chat_id) BETWEEN 1 AND 32 AND (
+      (source_chat_id NOT GLOB '*[^0-9]*')
+      OR (substr(source_chat_id, 1, 1) = '-' AND substr(source_chat_id, 2) NOT GLOB '*[^0-9]*')
+    )
   ),
   source_message_id TEXT NOT NULL CHECK (
     length(source_message_id) BETWEEN 1 AND 32 AND source_message_id NOT GLOB '*[^0-9]*'
