@@ -123,6 +123,62 @@ describe("archive transfer queue", () => {
     expect(saved).toEqual({ status: "sent", destination_message_id: "901" });
   });
 
+  it("reschedules a definite rate limit with backoff and does not claim it early", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "retry-job", idempotencyKey: prefix + "retry-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "811", now: stamp,
+    });
+    const first = await claimNextArchiveTransfer(db, {
+      now: stamp, leaseToken: "archive_queue_lease_0011",
+    });
+    expect(first?.attempt_count).toBe(1);
+    expect(await retryArchiveTransfer(
+      db, prefix + "retry-job", "archive_queue_lease_0011", "telegram_rate_limited",
+      { now: new Date(Date.parse(stamp) + 1_000).toISOString() },
+    )).toBe("rescheduled");
+    expect(await claimNextArchiveTransfer(db, {
+      now: new Date(Date.parse(stamp) + 20_000).toISOString(),
+      leaseToken: "archive_queue_lease_0012",
+    })).toBeNull();
+    const due = await claimNextArchiveTransfer(db, {
+      now: new Date(Date.parse(stamp) + 31_000).toISOString(),
+      leaseToken: "archive_queue_lease_0013",
+    });
+    expect(due?.id).toBe(prefix + "retry-job");
+    expect(due?.attempt_count).toBe(2);
+  });
+
+  it("stops retrying after the bounded attempt count", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "retry-limit-job", idempotencyKey: prefix + "retry-limit-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "812", now: stamp,
+    });
+    let current = stamp;
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const lease = "archive_queue_lease_00" + String(20 + attempt);
+      const claimed = await claimNextArchiveTransfer(db, { now: current, leaseToken: lease });
+      expect(claimed?.attempt_count).toBe(attempt);
+      const result = await retryArchiveTransfer(
+        db, prefix + "retry-limit-job", lease, "telegram_rate_limited", { now: current },
+      );
+      if (attempt < 5) {
+        expect(result).toBe("rescheduled");
+        const saved = await db.prepare(
+          "SELECT next_attempt_at FROM telegram_archive_transfer_jobs WHERE id = ?",
+        ).bind(prefix + "retry-limit-job").first<{ next_attempt_at: string }>();
+        current = new Date(Date.parse(saved!.next_attempt_at) + 1).toISOString();
+      } else {
+        expect(result).toBe("failed");
+      }
+    }
+    const saved = await db.prepare(
+      "SELECT status, error_code FROM telegram_archive_transfer_jobs WHERE id = ?",
+    ).bind(prefix + "retry-limit-job").first();
+    expect(saved).toEqual({ status: "failed", error_code: "telegram_rate_limited" });
+  });
+
   it("moves an expired sending lease to unknown instead of retrying it", async () => {
     await enqueueArchiveTransfer(db, {
       id: prefix + "expired-job", idempotencyKey: prefix + "expired-key",
