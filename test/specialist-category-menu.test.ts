@@ -19,8 +19,8 @@ describe("specialist category menu model", () => {
     }]);
 
     expect(menu.replyMarkup.inline_keyboard).toEqual([
-      [{ text: "＋ Category 0", callback_data: "sc1:add:category_000" }],
-      [{ text: "✓ Category 1", callback_data: "sc1:remove:category_001" }],
+      [{ text: "＋ Category 0", callback_data: "sc1:add:category_000:0" }],
+      [{ text: "✓ Category 1", callback_data: "sc1:remove:category_001:0" }],
     ]);
     expect(menu.selectedCount).toBe(1);
   });
@@ -30,7 +30,7 @@ describe("specialist category menu model", () => {
     expect(menu.page).toBe(1);
     expect(menu.pageCount).toBe(3);
     expect(menu.replyMarkup.inline_keyboard).toHaveLength(9);
-    expect(menu.replyMarkup.inline_keyboard[0][0].callback_data).toBe("sc1:add:category_008");
+    expect(menu.replyMarkup.inline_keyboard[0][0].callback_data).toBe("sc1:add:category_008:1");
     expect(menu.replyMarkup.inline_keyboard[8]).toEqual([
       { text: "صفحه قبل", callback_data: "sc1:page:0" },
       { text: "صفحه بعد", callback_data: "sc1:page:2" },
