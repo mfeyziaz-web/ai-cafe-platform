@@ -49,6 +49,7 @@ describe("specialist category Telegram callback parsing", () => {
       status: "action",
       action: "remove",
       categoryId,
+      page: 0,
       telegramUserId: "123456",
       callbackQueryId: "callback_1",
       telegramMessageId: "10",
@@ -110,7 +111,7 @@ describe("specialist category Telegram callback parsing", () => {
 
   it("does not accept user identity embedded in callback data", () => {
     expect(parseSpecialistCategoryCallback(update({
-      data: "sc1:add:category_123:999",
+      data: "sc1:add:category_123:999:unexpected",
     }))).toEqual({ status: "ignore" });
   });
 });
