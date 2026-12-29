@@ -173,8 +173,11 @@ export async function processClaimedInboxUpdate(
       throw new Error("invalid_handler_result");
     }
   } catch (error) {
-    if (error instanceof RetryableInboxProcessingError &&
-        claimed.attempt_count < maxAttempts) {
+    // Handlers only prepare D1 statements; they must not perform external
+    // side effects. Therefore an unexpected handler exception (including a
+    // transient D1 read failure) is safe to retry with bounded backoff.
+    const explicitRetryable = error instanceof RetryableInboxProcessingError;
+    if (claimed.attempt_count < maxAttempts) {
       const nextAttemptAt = calculateInboxRetryAt(
         now,
         claimed.attempt_count,
@@ -190,9 +193,7 @@ export async function processClaimedInboxUpdate(
         : { status: "lease_lost" };
     }
 
-    const errorCode = error instanceof RetryableInboxProcessingError
-      ? "retry_limit_reached"
-      : "handler_failed";
+    const errorCode = explicitRetryable ? "retry_limit_reached" : "handler_failed";
     const changed = await dependencies.fail(
       db, claimed.update_id, claimed.lease_token, errorCode, { now },
     );
