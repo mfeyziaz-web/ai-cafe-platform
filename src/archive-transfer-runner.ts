@@ -20,6 +20,9 @@ export interface ArchiveTransferClaimOptions {
 const SAFE_ID = /^[a-zA-Z0-9_-]{8,128}$/;
 const LEASE_MS_MIN = 10_000;
 const LEASE_MS_MAX = 5 * 60_000;
+export const ARCHIVE_TRANSFER_MAX_ATTEMPTS = 5;
+const RETRY_BASE_MS = 30_000;
+const RETRY_MAX_MS = 15 * 60_000;
 
 function normalizedNow(value?: string): string {
   const parsed = value === undefined ? Date.now() : Date.parse(value);
@@ -33,12 +36,18 @@ function validateLease(id: string, token: string): void {
   }
 }
 
+function validMessageId(value: string): boolean {
+  if (!/^\d{1,16}$/.test(value)) return false;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0;
+}
+
 async function changedOne(result: D1Result): Promise<boolean> {
   if (!result.success) throw new Error("archive_transfer_storage_error");
   return result.meta.changes === 1;
 }
 
-/** Atomically claim one pending transfer. No Telegram request is made here. */
+/** Atomically claim one due pending transfer. No Telegram request is made here. */
 export async function claimNextArchiveTransfer(
   db: D1Database,
   options: ArchiveTransferClaimOptions = {},
@@ -59,15 +68,15 @@ export async function claimNextArchiveTransfer(
         lease_token = ?, lease_expires_at = ?, updated_at = ?, error_code = NULL
     WHERE id = (
       SELECT id FROM telegram_archive_transfer_jobs
-      WHERE status = 'pending'
-      ORDER BY created_at, id
+      WHERE status = 'pending' AND next_attempt_at <= ?
+      ORDER BY next_attempt_at, created_at, id
       LIMIT 1
     )
-    AND status = 'pending'
+    AND status = 'pending' AND next_attempt_at <= ?
     RETURNING id, archive_destination, archive_kind, owner_user_id,
       identity_verification_id, source_chat_id, source_message_id,
       attempt_count, lease_token, lease_expires_at
-  `).bind(token, expires, now).all<ClaimedArchiveTransfer>();
+  `).bind(token, expires, now, now, now).all<ClaimedArchiveTransfer>();
   if (!result.success) throw new Error("archive_transfer_storage_error");
   return result.results?.[0] ?? null;
 }
@@ -82,7 +91,7 @@ export async function markArchiveTransferSent(
 ): Promise<boolean> {
   const now = normalizedNow(options.now);
   validateLease(id, leaseToken);
-  if (!/^\d{1,32}$/.test(destinationMessageId)) {
+  if (!validMessageId(destinationMessageId)) {
     throw new Error("invalid_archive_transfer_destination_message");
   }
   return changedOne(await db.prepare(`
@@ -92,6 +101,56 @@ export async function markArchiveTransferSent(
     WHERE id = ? AND status = 'sending' AND lease_token = ?
       AND lease_expires_at IS NOT NULL AND julianday(lease_expires_at) > julianday(?)
   `).bind(destinationMessageId, now, now, id, leaseToken, now).run());
+}
+
+/**
+ * A definitive retryable rejection (currently Telegram 429) is rescheduled
+ * with bounded exponential backoff. Ambiguous outcomes must use unknown instead.
+ */
+export async function retryArchiveTransfer(
+  db: D1Database,
+  id: string,
+  leaseToken: string,
+  errorCode: string,
+  options: { now?: string; maxAttempts?: number } = {},
+): Promise<"rescheduled" | "failed" | "stale"> {
+  const now = normalizedNow(options.now);
+  validateLease(id, leaseToken);
+  if (!/^[a-z][a-z0-9_]{0,63}$/.test(errorCode)) {
+    throw new Error("invalid_archive_transfer_error_code");
+  }
+  const maxAttempts = options.maxAttempts ?? ARCHIVE_TRANSFER_MAX_ATTEMPTS;
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+    throw new Error("invalid_archive_transfer_max_attempts");
+  }
+  const row = await db.prepare(`
+    SELECT attempt_count FROM telegram_archive_transfer_jobs
+    WHERE id = ? AND status = 'sending' AND lease_token = ?
+      AND lease_expires_at IS NOT NULL AND julianday(lease_expires_at) > julianday(?)
+  `).bind(id, leaseToken, now).first<{ attempt_count: number }>();
+  if (!row) return "stale";
+
+  if (row.attempt_count >= maxAttempts) {
+    const changed = await changedOne(await db.prepare(`
+      UPDATE telegram_archive_transfer_jobs
+      SET status = 'failed', error_code = ?, lease_token = NULL,
+          lease_expires_at = NULL, updated_at = ?
+      WHERE id = ? AND status = 'sending' AND lease_token = ?
+        AND julianday(lease_expires_at) > julianday(?)
+    `).bind(errorCode, now, id, leaseToken, now).run());
+    return changed ? "failed" : "stale";
+  }
+
+  const delay = Math.min(RETRY_BASE_MS * (2 ** Math.max(0, row.attempt_count - 1)), RETRY_MAX_MS);
+  const nextAttemptAt = new Date(Date.parse(now) + delay).toISOString();
+  const changed = await changedOne(await db.prepare(`
+    UPDATE telegram_archive_transfer_jobs
+    SET status = 'pending', next_attempt_at = ?, error_code = ?,
+        lease_token = NULL, lease_expires_at = NULL, updated_at = ?
+    WHERE id = ? AND status = 'sending' AND lease_token = ?
+      AND julianday(lease_expires_at) > julianday(?)
+  `).bind(nextAttemptAt, errorCode, now, id, leaseToken, now).run());
+  return changed ? "rescheduled" : "stale";
 }
 
 /** A definitive permanent Telegram rejection is terminal. */
