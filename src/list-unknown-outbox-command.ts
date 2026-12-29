@@ -47,6 +47,7 @@ export function createListUnknownOutboxHandler(db: D1Database): InboxUpdateHandl
       ORDER BY created_at, id
       LIMIT 20
     `).all<{ id: string; status: string }>();
+    if (!rows.success) throw new Error("list_unknown_outbox_query_failed");
     const items = (rows.results ?? []).map((row) => ({ id: row.id, status: row.status }));
     const now = new Date().toISOString();
     const payloadRef = crypto.randomUUID();
