@@ -82,7 +82,7 @@ export async function markArchiveTransferSent(
 ): Promise<boolean> {
   const now = normalizedNow(options.now);
   validateLease(id, leaseToken);
-  if (!/^\\d{1,32}$/.test(destinationMessageId)) {
+  if (!/^\d{1,32}$/.test(destinationMessageId)) {
     throw new Error("invalid_archive_transfer_destination_message");
   }
   return changedOne(await db.prepare(`
