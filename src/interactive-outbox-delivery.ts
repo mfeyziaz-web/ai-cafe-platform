@@ -86,9 +86,10 @@ function safeErrorCode(value: string): string {
 }
 
 /**
- * Delivers one interactive operation through an explicitly injected transport.
- * No default adapter is provided and the Worker does not invoke this module
- * until a later, separately reviewed integration step.
+ * Delivers one interactive operation through an injected transport.
+ * The scheduled Worker reaches this function only after the explicit
+ * activation gate accepts the feature flag and bot token. No transport
+ * request is made by this module unless the caller invokes the delivery path.
  */
 export async function deliverNextInteractiveOutboxOperation(
   db: D1Database,
@@ -166,7 +167,7 @@ async function deliverClaimed(
     const recipient = await db.prepare(
       "SELECT telegram_user_id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
     ).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
-    if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
+    if (!recipient || !/^\\d{1,32}$/.test(recipient.telegram_user_id)) {
       return fail("recipient_unavailable");
     }
     invoke = () => transport.editMessageText({
