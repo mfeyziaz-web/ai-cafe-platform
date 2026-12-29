@@ -8,21 +8,21 @@ const userId = prefix + "specialist";
 const categoryId = prefix + "category";
 const now = "2026-12-29T13:00:00.000Z";
 
-function update(action: "add" | "remove", updateId: number) {
+function update(action: "add" | "remove", updateId: number, targetCategoryId = categoryId) {
   return {
     update_id: updateId,
     callback_query: {
       id: `callback_${updateId}`,
       from: { id: 880001 },
       message: { message_id: 42, chat: { id: 880001, type: "private" } },
-      data: `sc1:${action}:${categoryId}`,
+      data: `sc1:${action}:${targetCategoryId}`,
     },
   };
 }
 
 async function cleanup() {
   await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?, ?, ?, ?, ?)")
-    .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103").run();
+    .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103", "sc1_ack_880104", "sc1_edit_880104", "sc1_ack_880105", "sc1_edit_880105").run();
   await db.prepare("DELETE FROM telegram_interactive_payloads WHERE recipient_user_id = ?")
     .bind(userId).run();
   await db.prepare("DELETE FROM specialist_category_preferences WHERE specialist_user_id = ?")
@@ -30,6 +30,7 @@ async function cleanup() {
   await db.prepare("DELETE FROM identity_verifications WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM user_roles WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+  await db.prepare("DELETE FROM categories WHERE id LIKE 'capcat_%'").run();
   await db.prepare("DELETE FROM categories WHERE id = ?").bind(categoryId).run();
 }
 
@@ -105,6 +106,61 @@ describe("D1 integration: specialist category action outbox", () => {
     expect(preference).toBeNull();
     expect(operations.results).toHaveLength(0);
     expect(payloads.results).toHaveLength(0);
+  });
+
+  it("removes a selected category and queues the matching menu refresh", async () => {
+    await db.prepare(
+      "INSERT INTO specialist_category_preferences (specialist_user_id, category_id, created_at) VALUES (?, ?, ?)",
+    ).bind(userId, categoryId, now).run();
+
+    const handler = createSpecialistCategoryCallbackHandler(db);
+    const result = await handler(update("remove", 880104), {
+      updateId: "880104",
+      receivedAt: now,
+    });
+    await db.batch(result.domainEffects);
+
+    const preference = await db.prepare(
+      "SELECT category_id FROM specialist_category_preferences WHERE specialist_user_id = ?",
+    ).bind(userId).first();
+    expect(preference).toBeNull();
+
+    const payload = await db.prepare(
+      "SELECT payload_json FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
+    ).bind(userId).first<{ payload_json: string }>();
+    expect(payload?.payload_json).not.toContain(categoryId);
+
+    const operations = await db.prepare(
+      "SELECT operation_type FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?)",
+    ).bind("sc1_ack_880104", "sc1_edit_880104").all();
+    expect(operations.results).toHaveLength(2);
+  });
+
+  it("enforces the 50-category limit in the D1 write even when an add callback is processed", async () => {
+    const ids = Array.from({ length: 50 }, (_, index) => `capcat_${String(index).padStart(3, "0")}`);
+    for (const id of ids) {
+      await db.prepare("INSERT INTO categories (id, slug, name) VALUES (?, ?, ?)")
+        .bind(id, id, `Cap category ${id}`).run();
+      await db.prepare(
+        "INSERT INTO specialist_category_preferences (specialist_user_id, category_id, created_at) VALUES (?, ?, ?)",
+      ).bind(userId, id, now).run();
+    }
+
+    const handler = createSpecialistCategoryCallbackHandler(db);
+    const result = await handler(update("add", 880105), {
+      updateId: "880105",
+      receivedAt: now,
+    });
+    await db.batch(result.domainEffects);
+
+    const count = await db.prepare(
+      "SELECT COUNT(*) AS count FROM specialist_category_preferences WHERE specialist_user_id = ?",
+    ).bind(userId).first<{ count: number }>();
+    const target = await db.prepare(
+      "SELECT category_id FROM specialist_category_preferences WHERE specialist_user_id = ? AND category_id = ?",
+    ).bind(userId, categoryId).first();
+    expect(count?.count).toBe(50);
+    expect(target).toBeNull();
   });
 
   it("does not duplicate category or outbox effects when the same update is replayed", async () => {
