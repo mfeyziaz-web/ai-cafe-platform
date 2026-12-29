@@ -46,7 +46,8 @@ describe("Telegram interactive API transport", () => {
       response({ ok: true, result: { message_id: 501, chat: { id: 123456789 } } }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
 
-    const result = await transport.sendMessage({ chatId: "123456789", text: "Unknown outbox operations" });
+    expect(transport.sendMessage).toBeDefined();
+    const result = await transport.sendMessage!({ chatId: "123456789", text: "Unknown outbox operations" });
 
     expect(result).toEqual({ status: "sent" });
     expect(fetcher).toHaveBeenCalledWith(
