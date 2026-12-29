@@ -21,7 +21,7 @@ function update(action: "add" | "remove", updateId: number, targetCategoryId = c
 }
 
 async function cleanup() {
-  await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?, ?, ?, ?, ?)")
+  await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind("sc1_ack_880101", "sc1_edit_880101", "sc1_ack_880102", "sc1_edit_880102", "sc1_ack_880103", "sc1_edit_880103", "sc1_ack_880104", "sc1_edit_880104", "sc1_ack_880105", "sc1_edit_880105", "sc1_ack_880106", "sc1_edit_880106", "sc1_ack_880107", "sc1_edit_880107").run();
   await db.prepare("DELETE FROM telegram_interactive_payloads WHERE recipient_user_id = ?")
     .bind(userId).run();
