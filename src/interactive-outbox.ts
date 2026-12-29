@@ -159,7 +159,7 @@ export async function claimNextInteractiveOutboxOperation(
               AND earlier.status IN ('pending', 'sending', 'unknown')
               AND (
                 julianday(earlier.created_at) < julianday(candidate.created_at)
-                OR (earlier.created_at = candidate.created_at AND earlier.id < candidate.id)
+                OR (earlier.created_at = candidate.created_at AND earlier.rowid < candidate.rowid)
               )
           )
         )
