@@ -74,6 +74,38 @@ function callbackOperation(overrides: Record<string, unknown> = {}) {
 }
 
 describe("interactive outbox delivery", () => {
+  it("sends a bounded allow-listed unknown-operation report only to an active super-admin", async () => {
+    const operation = editOperation({
+      operation_type: "send_message",
+      recipient_user_id: "specialist_user_01",
+      template_key: "admin_unknown_outbox_list.v1",
+      telegram_message_id: null,
+    });
+    const reportPayload = {
+      recipient_user_id: "specialist_user_01",
+      payload_json: JSON.stringify({
+        kind: "admin_unknown_outbox_list.v1",
+        items: [{ id: "unknown_op_0001", status: "unknown" }],
+      }),
+    };
+    const { db } = database(operation, reportPayload as typeof payload);
+    const sendMessage = vi.fn(async () => ({ status: "sent" as const }));
+    const transport: InteractiveTelegramTransport = {
+      answerCallbackQuery: vi.fn(async () => ({ status: "sent" as const })),
+      editMessageText: vi.fn(async () => ({ status: "sent" as const })),
+      sendMessage,
+    };
+
+    const result = await deliverNextInteractiveOutboxOperation(db, transport, { now: () => now });
+
+    expect(result).toEqual({ status: "sent", outboxId: "interactive_op_0001" });
+    expect(sendMessage).toHaveBeenCalledWith({
+      chatId: "123456789",
+      text: expect.stringContaining("unknown_op_0001 — unknown"),
+    });
+    expect(sendMessage.mock.calls[0][0].text).not.toContain("email");
+  });
+
   it("edits only the recipient's own message using the stored allow-listed payload", async () => {
     const { db, calls } = database(editOperation());
     const editMessageText = vi.fn(async () => ({ status: "sent" as const }));
