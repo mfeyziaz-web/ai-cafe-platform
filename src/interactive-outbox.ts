@@ -72,8 +72,17 @@ function validateOperation(operation: NewInteractiveOutboxOperation): void {
 
   if (operation.operationType === "answer_callback_query") {
     if (operation.recipientUserId !== undefined || operation.telegramMessageId !== undefined ||
-        !operation.callbackQueryId || !/^[\x21-\x7E]{1,256}$/.test(operation.callbackQueryId)) {
+        !operation.callbackQueryId || !/^[\\x21-\\x7E]{1,256}$/.test(operation.callbackQueryId)) {
       throw new Error("invalid_interactive_callback_target");
+    }
+    return;
+  }
+
+  if (operation.operationType === "send_message") {
+    if (!operation.recipientUserId || !SAFE_ID.test(operation.recipientUserId) ||
+        operation.telegramMessageId !== undefined || operation.callbackQueryId !== undefined ||
+        operation.templateKey !== "admin_unknown_outbox_list.v1") {
+      throw new Error("invalid_interactive_send_target");
     }
     return;
   }
