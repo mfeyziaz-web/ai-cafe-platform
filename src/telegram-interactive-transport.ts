@@ -16,10 +16,10 @@ type TelegramApiResponse = {
 };
 
 const TOKEN_MAX_LENGTH = 256;
-const MESSAGE_ID_PATTERN = /^\\d{1,32}$/;
+const MESSAGE_ID_PATTERN = /^\d{1,32}$/;
 
 function validToken(token: string): boolean {
-  return token.length > 0 && token.length <= TOKEN_MAX_LENGTH && !/\\s/.test(token);
+  return token.length > 0 && token.length <= TOKEN_MAX_LENGTH && !/\s/.test(token);
 }
 
 function safeTelegramErrorCode(value: unknown): string {
@@ -96,7 +96,7 @@ export function createTelegramInteractiveTransport(
   return {
     answerCallbackQuery(input) {
       if (!input.callbackQueryId || input.callbackQueryId.length > 256 ||
-          /[^\\x21-\\x7E]/.test(input.callbackQueryId)) {
+          /[^\x21-\x7E]/.test(input.callbackQueryId)) {
         return Promise.resolve({ status: "permanent_failure", errorCode: "telegram_invalid_target" });
       }
       return call(
