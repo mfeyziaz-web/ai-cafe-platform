@@ -90,7 +90,7 @@ describe("interactive outbox delivery", () => {
       }),
     };
     const { db } = database(operation, reportPayload as typeof payload);
-    const sendMessage = vi.fn(async () => ({ status: "sent" as const }));
+    const sendMessage = vi.fn(async (_input: { chatId: string; text: string }) => ({ status: "sent" as const }));
     const transport: InteractiveTelegramTransport = {
       answerCallbackQuery: vi.fn(async () => ({ status: "sent" as const })),
       editMessageText: vi.fn(async () => ({ status: "sent" as const })),
