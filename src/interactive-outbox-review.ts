@@ -52,6 +52,8 @@ export async function resolveInteractiveOutboxUnknown(
   `).bind(nextStatus, nextStatus, now, nextStatus, now,
     input.operationId, input.trustedTelegramUserId);
 
+  // The audit insert is deliberately second. changes() fences it to the
+  // immediately preceding successful state transition in the same D1 batch.
   const audit = db.prepare(`
     INSERT INTO audit_events (
       id, actor_id, action, entity_type, entity_id, reason, metadata_redacted, created_at
@@ -60,15 +62,17 @@ export async function resolveInteractiveOutboxUnknown(
     FROM users u
     JOIN user_roles r ON r.user_id = u.id AND r.role = 'super_admin'
     JOIN telegram_outbox_operations o ON o.id = ?
-      AND o.operation_type = 'edit_message' AND o.status = 'unknown'
+      AND o.operation_type = 'edit_message' AND o.status = ?
+      AND o.updated_at = ?
     WHERE u.telegram_user_id = ? AND u.status = 'active'
+      AND changes() = 1
   `).bind(
     `outbox_review_${crypto.randomUUID()}`, action, input.operationId, reason,
     JSON.stringify({ decision: input.decision }), now,
-    input.operationId, input.trustedTelegramUserId,
+    input.operationId, nextStatus, now, input.trustedTelegramUserId,
   );
 
-  const results = await db.batch([audit, update]);
+  const results = await db.batch([update, audit]);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new Error("interactive_outbox_review_not_authorized_or_conflict");
   }
