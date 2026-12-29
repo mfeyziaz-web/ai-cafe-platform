@@ -64,7 +64,9 @@ export function createTelegramArchiveTransport(
     async copyMessage(input): Promise<TelegramArchiveCopyResult> {
       if (!CHAT_ID_PATTERN.test(input.destinationChatId) ||
           !CHAT_ID_PATTERN.test(input.sourceChatId) ||
-          !MESSAGE_ID_PATTERN.test(input.sourceMessageId)) {
+          !MESSAGE_ID_PATTERN.test(input.sourceMessageId) ||
+          !Number.isSafeInteger(Number(input.sourceMessageId)) ||
+          Number(input.sourceMessageId) < 1) {
         return { status: "permanent_failure", errorCode: "telegram_invalid_target" };
       }
 
