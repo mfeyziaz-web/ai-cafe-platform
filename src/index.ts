@@ -2,10 +2,15 @@ import { processInboxBatch } from "./inbox-runner";
 import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
+import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
+import { runInteractiveOutboxBatch } from "./interactive-outbox-scheduler";
+import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
 
 export interface Env {
   DB?: D1Database;
   TELEGRAM_WEBHOOK_SECRET?: string;
+  TELEGRAM_INTERACTIVE_DELIVERY_ENABLED?: string;
+  TELEGRAM_BOT_TOKEN?: string;
 }
 
 const MAX_WEBHOOK_BODY_BYTES = 64 * 1024;
@@ -80,6 +85,18 @@ const worker = {
         callback_query: createSpecialistCategoryCallbackHandler(env.DB),
       },
     });
+
+    // Explicit opt-in is required. Missing flag OR missing token keeps delivery inert.
+    if (env.TELEGRAM_INTERACTIVE_DELIVERY_ENABLED !== "true" || !env.TELEGRAM_BOT_TOKEN) {
+      return;
+    }
+
+    const transport = createTelegramInteractiveTransport({ botToken: env.TELEGRAM_BOT_TOKEN });
+    await runInteractiveOutboxBatch(
+      true,
+      () => deliverNextInteractiveOutboxOperation(env.DB!, transport),
+      5,
+    );
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
