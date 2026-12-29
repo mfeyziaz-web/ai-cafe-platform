@@ -77,6 +77,18 @@ describe("private super-admin outbox review command", () => {
     });
   });
 
+  it("does not add a second audit event when the same command is replayed", async () => {
+    const handler = createInteractiveOutboxReviewHandler(db);
+    const command = update(adminTelegramId, "private", `/reviewoutbox ${operationId} sent Verified once`);
+    const first = await handler(command, { updateId: "7001", receivedAt: now });
+    await db.batch(first.domainEffects);
+    const second = await handler(command, { updateId: "7002", receivedAt: now });
+    await db.batch(second.domainEffects);
+    const audits = await db.prepare("SELECT id FROM audit_events WHERE entity_id = ?")
+      .bind(operationId).all();
+    expect(audits.results).toHaveLength(1);
+  });
+
   it("does not produce effects for group chats or malformed commands", async () => {
     const handler = createInteractiveOutboxReviewHandler(db);
     const group = await handler(
