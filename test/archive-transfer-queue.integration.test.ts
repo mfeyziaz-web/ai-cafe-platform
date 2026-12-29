@@ -290,4 +290,54 @@ describe("archive transfer queue", () => {
     })).toBeNull();
   });
 
+
+  it("routes project attachments only to the project archive destination", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "delivery-project", idempotencyKey: prefix + "delivery-project-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "815", now: stamp,
+    });
+    const copyMessage = async (input: {
+      destinationChatId: string; sourceChatId: string; sourceMessageId: string;
+    }) => {
+      expect(input.destinationChatId).toBe("-1001111111111");
+      expect(input.sourceMessageId).toBe("815");
+      return { status: "sent" as const, destinationMessageId: "992" };
+    };
+    const outcome = await deliverNextArchiveTransfer(
+      db, { copyMessage },
+      { projectArchiveChatId: "-1001111111111", identityArchiveChatId: "-1002222222222" },
+      { now: stamp, leaseToken: "archive_delivery_lease_003" },
+    );
+    expect(outcome).toEqual({ status: "sent", jobId: prefix + "delivery-project" });
+  });
+
+  it("reschedules a definitive retryable delivery failure without sending again immediately", async () => {
+    await enqueueArchiveTransfer(db, {
+      id: prefix + "delivery-retry", idempotencyKey: prefix + "delivery-retry-key",
+      kind: "project_attachment", ownerUserId: prefix + "owner",
+      sourceChatId: "992001", sourceMessageId: "816", now: stamp,
+    });
+    let calls = 0;
+    const copyMessage = async () => {
+      calls += 1;
+      return { status: "retryable_failure" as const, errorCode: "telegram_rate_limited" };
+    };
+    const outcome = await deliverNextArchiveTransfer(
+      db, { copyMessage }, { projectArchiveChatId: "-1001111111111" },
+      { now: stamp, leaseToken: "archive_delivery_lease_004" },
+    );
+    expect(outcome).toEqual({ status: "rescheduled", jobId: prefix + "delivery-retry" });
+    expect(calls).toBe(1);
+    const notDue = await deliverNextArchiveTransfer(
+      db, { copyMessage }, { projectArchiveChatId: "-1001111111111" },
+      {
+        now: new Date(Date.parse(stamp) + 20_000).toISOString(),
+        leaseToken: "archive_delivery_lease_005",
+      },
+    );
+    expect(notDue).toEqual({ status: "idle" });
+    expect(calls).toBe(1);
+  });
+
 });
