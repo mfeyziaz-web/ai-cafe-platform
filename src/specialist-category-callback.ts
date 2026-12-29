@@ -106,7 +106,6 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
 
       if (!specialist) return { domainEffects: [] };
 
-      const menu = await loadSpecialistCategoryMenu(db, specialist.id, parsed.page);
       const payloadRef = crypto.randomUUID();
       const now = new Date().toISOString();
       const expiresAt = new Date(Date.parse(now) + 15 * 60_000).toISOString();
@@ -117,7 +116,7 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
       `).bind(
         payloadRef,
         specialist.id,
-        JSON.stringify({ text: menu.text, replyMarkup: menu.replyMarkup }),
+        JSON.stringify({ kind: "specialist_category_menu.v1", page: parsed.page }),
         now,
         expiresAt,
       );
@@ -182,10 +181,6 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
     `).bind(parsed.telegramUserId).first<{ id: string }>();
     if (!specialist) return { domainEffects: [] };
 
-    const menu = await loadSpecialistCategoryMenu(db, specialist.id, 0, {
-      action: parsed.action,
-      categoryId: parsed.categoryId,
-    });
     const now = new Date().toISOString();
     const payloadRef = crypto.randomUUID();
     const expiresAt = new Date(Date.parse(now) + 15 * 60_000).toISOString();
@@ -196,7 +191,7 @@ export function createSpecialistCategoryCallbackHandler(db: D1Database): InboxUp
     `).bind(
       payloadRef,
       specialist.id,
-      JSON.stringify({ text: menu.text, replyMarkup: menu.replyMarkup }),
+      JSON.stringify({ kind: "specialist_category_menu.v1", page: 0 }),
       now,
       expiresAt,
     );
