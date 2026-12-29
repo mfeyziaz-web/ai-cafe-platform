@@ -41,6 +41,27 @@ describe("Telegram interactive API transport", () => {
     );
   });
 
+  it("sends a plain private admin report with a validated message receipt", async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      response({ ok: true, result: { message_id: 501, chat: { id: 123456789 } } }));
+    const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
+
+    const result = await transport.sendMessage({ chatId: "123456789", text: "Unknown outbox operations" });
+
+    expect(result).toEqual({ status: "sent" });
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          chat_id: "123456789",
+          text: "Unknown outbox operations",
+          disable_web_page_preview: true,
+        }),
+      }),
+    );
+  });
+
   it("answers callback queries using only the callback query identifier", async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ ok: true, result: true }));
     const transport = createTelegramInteractiveTransport({ botToken: token, fetcher });
