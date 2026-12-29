@@ -1,5 +1,4 @@
 import type { InboxHandlerContext, InboxHandlerResult, InboxUpdateHandler } from "./inbox-processor";
-import { loadSpecialistCategoryMenu } from "./specialist-category-menu";
 import { prepareInteractiveOutboxOperation } from "./interactive-outbox";
 
 export type SpecialistCategoryCallback =
