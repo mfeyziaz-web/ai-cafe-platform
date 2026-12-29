@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runInteractiveOutboxBatch } from "../src/interactive-outbox-scheduler";
+import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "../src/interactive-outbox-scheduler";
 import type { InteractiveOutboxDeliveryResult } from "../src/interactive-outbox-delivery";
 
 const sent = (id: string): InteractiveOutboxDeliveryResult => ({ status: "sent", outboxId: id });
@@ -60,5 +60,29 @@ describe("interactive outbox scheduled batch", () => {
     await expect(runInteractiveOutboxBatch(true, vi.fn(), 11)).rejects.toThrow(
       "invalid_interactive_outbox_batch_size",
     );
+  });
+});
+
+describe("interactive outbox activation gate", () => {
+  it.each([
+    [undefined, "bot-token", "missing feature flag"],
+    ["false", "bot-token", "explicitly disabled feature flag"],
+    ["true", undefined, "missing bot token"],
+    ["true", "", "empty bot token"],
+  ] as const)("does not invoke delivery for %s / %s (%s)", async (flag, token, _reason) => {
+    const run = vi.fn(async () => undefined);
+    await expect(runInteractiveOutboxIfConfigured(flag, token, run)).resolves.toEqual({
+      status: "disabled",
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("invokes delivery only when the exact opt-in flag and a token are present", async () => {
+    const run = vi.fn(async () => undefined);
+    await expect(runInteractiveOutboxIfConfigured("true", "test-token", run)).resolves.toEqual({
+      status: "enabled",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith("test-token");
   });
 });

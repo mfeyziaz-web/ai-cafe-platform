@@ -6,6 +6,27 @@ export type InteractiveOutboxBatchResult =
 
 export type DeliverOneInteractiveOperation = () => Promise<InteractiveOutboxDeliveryResult>;
 
+export type InteractiveOutboxActivationResult =
+  | { status: "disabled" }
+  | { status: "enabled" };
+
+/**
+ * Enforces the Worker activation gate before constructing a transport or
+ * attempting any queue claim. The callback receives the token only after
+ * both explicit opt-in and a non-empty token are present.
+ */
+export async function runInteractiveOutboxIfConfigured(
+  featureFlag: string | undefined,
+  botToken: string | undefined,
+  run: (token: string) => Promise<void>,
+): Promise<InteractiveOutboxActivationResult> {
+  if (featureFlag !== "true" || typeof botToken !== "string" || botToken.length === 0) {
+    return { status: "disabled" };
+  }
+  await run(botToken);
+  return { status: "enabled" };
+}
+
 /**
  * Runs a strictly bounded batch. Disabled mode never invokes deliverOne and
  * therefore cannot claim queue rows or contact Telegram.
