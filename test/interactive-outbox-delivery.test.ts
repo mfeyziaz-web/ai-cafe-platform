@@ -82,6 +82,7 @@ describe("interactive outbox delivery", () => {
       telegram_message_id: null,
     });
     const reportPayload = {
+      template_key: "specialist_category_menu.v1",
       recipient_user_id: "specialist_user_01",
       payload_json: JSON.stringify({
         kind: "admin_unknown_outbox_list.v1",
