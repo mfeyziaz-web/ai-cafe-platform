@@ -156,7 +156,7 @@ async function deliverClaimed(
       const items = data.items as Array<{ id: string; status: string }>;
       messageText = items.length
         ? ["عملیات نامشخص Outbox:", ...items.map((item) => `• ${item.id} — ${item.status}`),
-            "", "برای بررسی: /reviewoutbox <operation_id> sent|not_sent <reason>"].join("\\n")
+            "", "برای بررسی: /reviewoutbox <operation_id> sent|not_sent <reason>"].join("\n")
         : "در حال حاضر عملیات نامشخصی در Outbox وجود ندارد.";
       if (messageText.length > 4096) return fail("interactive_payload_invalid");
     } catch {
@@ -169,7 +169,7 @@ async function deliverClaimed(
       WHERE u.id = ? AND u.status = 'active'
       LIMIT 1
     `).bind(claimed.recipient_user_id).first<{ telegram_user_id: string }>();
-    if (!recipient || !/^\\d{1,32}$/.test(recipient.telegram_user_id)) {
+    if (!recipient || !/^\d{1,32}$/.test(recipient.telegram_user_id)) {
       return fail("recipient_unavailable");
     }
     if (!transport.sendMessage) return fail("transport_unavailable");
