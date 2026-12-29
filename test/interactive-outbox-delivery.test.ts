@@ -12,10 +12,7 @@ const renderCategoryMenu = async () => ({
 const payload = {
   recipient_user_id: "specialist_user_01",
   template_key: "specialist_category_menu.v1",
-  payload_json: JSON.stringify({
-    text: "دسته‌بندی‌ها",
-    replyMarkup: { inline_keyboard: [[{ text: "مهندسی", callback_data: "sc1:add:category_01" }]] },
-  }),
+  payload_json: JSON.stringify({ kind: "specialist_category_menu.v1", page: 0 }),
 };
 
 function database(operation: Record<string, unknown>, payloadOverride = payload) {
