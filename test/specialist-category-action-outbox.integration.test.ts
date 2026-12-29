@@ -128,7 +128,7 @@ describe("D1 integration: specialist category action outbox", () => {
     const payload = await db.prepare(
       "SELECT payload_json FROM telegram_interactive_payloads WHERE recipient_user_id = ?",
     ).bind(userId).first<{ payload_json: string }>();
-    expect(payload?.payload_json).toContain('"selectedCount":0');
+    expect(payload?.payload_json).toContain("انتخاب‌شده: 0");
     expect(payload?.payload_json).toContain(`sc1:add:${categoryId}`);
 
     const operations = await db.prepare(
@@ -165,7 +165,7 @@ describe("D1 integration: specialist category action outbox", () => {
   });
 
   it("keeps the 50-category cap under two concurrent add callbacks", async () => {
-    const existingIds = Array.from({ length: 49 }, (_, index) => `caprace_${String(index).padStart(3, "0")}`);
+    const existingIds = Array.from({ length:  49 }, (_, index) => `caprace_${String(index).padStart(3, "0")}`);
     const candidateIds = ["caprace_candidate_a", "caprace_candidate_b"];
     for (const id of [...existingIds, ...candidateIds]) {
       await db.prepare("INSERT INTO categories (id, slug, name) VALUES (?, ?, ?)")
