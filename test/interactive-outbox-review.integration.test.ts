@@ -104,6 +104,36 @@ describe("D1 integration: audited interactive outbox recovery", () => {
     expect(audits.results).toHaveLength(0);
   });
 
+  it("allows only one concurrent administrative resolution and records one audit event", async () => {
+    const outcomes = await Promise.allSettled([
+      resolveInteractiveOutboxUnknown(db, {
+        operationId,
+        trustedTelegramUserId: adminTelegramId,
+        decision: "confirmed_sent",
+        reason: "Concurrent review A.",
+        now,
+      }),
+      resolveInteractiveOutboxUnknown(db, {
+        operationId,
+        trustedTelegramUserId: adminTelegramId,
+        decision: "confirmed_not_sent",
+        reason: "Concurrent review B.",
+        now,
+      }),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.status === "rejected")).toHaveLength(1);
+    const audit = await db.prepare(
+      "SELECT id FROM audit_events WHERE entity_type = 'telegram_outbox_operation' AND entity_id = ?",
+    ).bind(operationId).all();
+    expect(audit.results).toHaveLength(1);
+    const operation = await db.prepare(
+      "SELECT status FROM telegram_outbox_operations WHERE id = ?",
+    ).bind(operationId).first<{ status: string }>();
+    expect(["sent", "failed"]).toContain(operation?.status);
+  });
+
   it("rejects a second resolution after the operation has left unknown", async () => {
     await resolveInteractiveOutboxUnknown(db, {
       operationId,
