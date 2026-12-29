@@ -7,6 +7,7 @@ import { createListUnknownOutboxHandler } from "./list-unknown-outbox-command";
 import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
 import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
+import { recoverExpiredInteractiveOutboxBatch } from "./interactive-outbox";
 
 export interface Env {
   DB?: D1Database;
@@ -79,6 +80,9 @@ const worker = {
     // Expired sends are ambiguous: recover them to 'unknown', never back to 'pending'.
     // This performs only D1 state maintenance and does not contact Telegram.
     await recoverExpiredOutboxBatch(env.DB, { maxBatchSize: 10 });
+    // Interactive sends are also ambiguous after a worker crash; expire them to
+    // unknown so they can be reviewed and are never silently stuck in sending.
+    await recoverExpiredInteractiveOutboxBatch(env.DB, { maxBatchSize: 10 });
 
     await processInboxBatch(env.DB, {
       maxBatchSize: 10,
