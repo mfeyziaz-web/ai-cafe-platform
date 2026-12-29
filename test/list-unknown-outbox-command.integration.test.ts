@@ -10,10 +10,11 @@ const adminTelegramId = 992001;
 const otherTelegramId = 992002;
 
 async function cleanup() {
-  await db.prepare("DELETE FROM telegram_outbox_operations WHERE id LIKE 'list_cmd_%'").run();
-  await db.prepare("DELETE FROM telegram_interactive_payloads WHERE id LIKE 'list_cmd_%'").run();
+  await db.prepare("DELETE FROM telegram_interactive_payloads WHERE id IN (SELECT payload_ref FROM telegram_outbox_operations WHERE idempotency_key LIKE 'admin_unknown_71%')").run();
+  await db.prepare("DELETE FROM telegram_outbox_operations WHERE idempotency_key LIKE 'admin_unknown_71%'").run();
   await db.prepare("DELETE FROM user_roles WHERE user_id IN (?, ?)").bind(adminId, otherId).run();
   await db.prepare("DELETE FROM users WHERE id IN (?, ?)").bind(adminId, otherId).run();
+
 }
 
 async function seed() {
