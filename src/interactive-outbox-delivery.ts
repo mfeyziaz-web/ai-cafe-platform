@@ -92,7 +92,7 @@ export async function deliverNextInteractiveOutboxOperation(
     leaseToken: options.leaseToken,
   });
   if (!claimed) return { status: "idle" };
-  return deliverClaimed(db, claimed, transport, now, retryDelay, maxAttempts);
+  return deliverClaimed(db, claimed, transport, now, retryDelay, maxAttempts, options);
 }
 
 async function deliverClaimed(
@@ -102,6 +102,7 @@ async function deliverClaimed(
   now: string,
   retryDelay: number,
   maxAttempts: number,
+  options: InteractiveOutboxDeliveryOptions,
 ): Promise<InteractiveOutboxDeliveryResult> {
   const fail = async (code: string): Promise<InteractiveOutboxDeliveryResult> => {
     const errorCode = safeErrorCode(code);
