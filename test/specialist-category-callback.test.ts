@@ -36,15 +36,26 @@ describe("specialist category Telegram callback parsing", () => {
     });
   });
 
-  it("accepts bounded page navigation callbacks", () => {
+  it("accepts page navigation with validated callback and message targets", () => {
     expect(parseSpecialistCategoryCallback(update({ data: "sc1:page:12" }))).toEqual({
       status: "page",
       page: 12,
       telegramUserId: "123456",
+      callbackQueryId: "callback_1",
+      telegramMessageId: "10",
     });
     for (const data of ["sc1:page:-1", "sc1:page:01", "sc1:page:100000", "sc1:page:1:extra"]) {
       expect(parseSpecialistCategoryCallback(update({ data }))).toEqual({ status: "ignore" });
     }
+  });
+
+  it("rejects page callbacks without valid Telegram operation targets", () => {
+    expect(parseSpecialistCategoryCallback(update({ data: "sc1:page:1", id: "" })))
+      .toEqual({ status: "ignore" });
+    expect(parseSpecialistCategoryCallback(update({
+      data: "sc1:page:1",
+      message: { chat: { id: 123456, type: "private" } },
+    }))).toEqual({ status: "ignore" });
   });
 
   it("rejects group callbacks and mismatched chat identities", () => {
