@@ -41,7 +41,7 @@ function parseReviewCommand(update: Record<string, unknown>): ParsedReviewComman
  *
  * Syntax: /reviewoutbox <operation_id> sent|not_sent <reason>
  */
-export function createInteractiveOutboxReviewHandler(): InboxUpdateHandler {
+export function createInteractiveOutboxReviewHandler(db: D1Database): InboxUpdateHandler {
   return async (update: Record<string, unknown>, _context: InboxHandlerContext): Promise<InboxHandlerResult> => {
     const command = parseReviewCommand(update);
     if (!command) return { domainEffects: [] };
@@ -54,10 +54,7 @@ export function createInteractiveOutboxReviewHandler(): InboxUpdateHandler {
 
     // Update first; the following audit INSERT can only observe the exact
     // resulting state. Both statements are committed with inbox completion.
-    const updateOperation = (globalThis as unknown as { __reviewDb?: D1Database }).__reviewDb;
-    if (!updateOperation) throw new Error("interactive_outbox_review_storage_unavailable");
-
-    const updateStatement = updateOperation.prepare(`
+    const updateStatement = db.prepare(`
       UPDATE telegram_outbox_operations
       SET status = ?, sent_at = CASE WHEN ? = 'sent' THEN ? ELSE NULL END,
           error_code = CASE WHEN ? = 'failed' THEN 'admin_confirmed_not_sent' ELSE NULL END,
@@ -72,7 +69,7 @@ export function createInteractiveOutboxReviewHandler(): InboxUpdateHandler {
     `).bind(nextStatus, nextStatus, now, nextStatus, now,
       command.operationId, command.trustedTelegramUserId);
 
-    const auditStatement = updateOperation.prepare(`
+    const auditStatement = db.prepare(`
       INSERT INTO audit_events (
         id, actor_id, action, entity_type, entity_id, reason, metadata_redacted, created_at
       )
