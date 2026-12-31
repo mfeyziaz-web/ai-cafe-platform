@@ -63,6 +63,19 @@ describe("Telegram file intake routing", () => {
     expect(second.domainEffects).toHaveLength(0);
   });
 
+  it("binds a consumed intake slot to exactly one competing Telegram update", async () => {
+    const handler = createTelegramFileIntakeHandler(db);
+    const first = await handler(update(88006), { updateId: "88006", receivedAt: stamp });
+    const competing = await handler(update(88007), { updateId: "88007", receivedAt: stamp });
+    await db.batch(first.domainEffects);
+    await db.batch(competing.domainEffects);
+    const jobs = await db.prepare(
+      "SELECT id FROM telegram_archive_transfer_jobs WHERE idempotency_key IN ('file_intake_88006', 'file_intake_88007') ORDER BY id",
+    ).all<{ id: string }>();
+    expect(jobs.results).toHaveLength(1);
+    expect(jobs.results?.[0]?.id).toBe("archive_job_88006");
+  });
+
   it("does not accept a file from a different Telegram account", async () => {
     const handler = createTelegramFileIntakeHandler(db);
     const mismatch = update(88004);
