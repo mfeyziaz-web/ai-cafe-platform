@@ -36,7 +36,7 @@ export function createTelegramFileIntakeHandler(db: D1Database): InboxUpdateHand
 
     const consume = db.prepare(`
       UPDATE telegram_file_intake_sessions
-      SET status = 'consumed', completed_at = ?
+      SET status = 'consumed', consumed_by_update_id = ?, completed_at = ?
       WHERE id = ? AND owner_user_id = ? AND status = 'awaiting_file'
         AND expires_at > ?
         AND EXISTS (
@@ -44,7 +44,7 @@ export function createTelegramFileIntakeHandler(db: D1Database): InboxUpdateHand
           WHERE u.id = telegram_file_intake_sessions.owner_user_id
             AND u.telegram_user_id = ? AND u.status = 'active'
         )
-    `).bind(completedAt, session.id, session.owner_user_id,
+    `).bind(context.updateId, completedAt, session.id, session.owner_user_id,
       context.receivedAt, file.ownerTelegramUserId);
 
     const enqueue = db.prepare(`
@@ -57,7 +57,7 @@ export function createTelegramFileIntakeHandler(db: D1Database): InboxUpdateHand
       SELECT ?, ?, ?, s.archive_kind, s.owner_user_id,
         s.identity_verification_id, ?, ?, ?, ?, ?, 'pending', ?, ?
       FROM telegram_file_intake_sessions s
-      WHERE s.id = ? AND s.status = 'consumed' AND s.completed_at = ?
+      WHERE s.id = ? AND s.status = 'consumed' AND s.consumed_by_update_id = ? AND s.completed_at = ?
         AND s.owner_user_id = ?
       ON CONFLICT(idempotency_key) DO NOTHING
     `).bind(
@@ -65,7 +65,7 @@ export function createTelegramFileIntakeHandler(db: D1Database): InboxUpdateHand
       session.archive_kind === "identity_document" ? "identity_archive" : "project_archive",
       file.sourceChatId, file.sourceMessageId, file.telegramFileId,
       file.mimeType, file.fileSizeBytes, completedAt, completedAt,
-      session.id, completedAt, session.owner_user_id,
+      session.id, context.updateId, completedAt, session.owner_user_id,
     );
 
     return { domainEffects: [consume, enqueue] };
