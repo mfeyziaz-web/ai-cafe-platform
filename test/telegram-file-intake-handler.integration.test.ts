@@ -44,11 +44,12 @@ describe("Telegram file intake routing", () => {
     expect(statements).toHaveLength(2);
     await db.batch(statements);
 
-    const session = await db.prepare("SELECT status FROM telegram_file_intake_sessions WHERE id = ?")
+    const session = await db.prepare("SELECT status, consumed_by_update_id FROM telegram_file_intake_sessions WHERE id = ?")
       .bind(prefix + "intake001").first<{ status: string }>();
     const job = await db.prepare("SELECT archive_destination, archive_kind, source_telegram_file_id, source_file_size_bytes FROM telegram_archive_transfer_jobs WHERE id = ?")
       .bind("archive_job_88001").first<Record<string, unknown>>();
     expect(session?.status).toBe("consumed");
+    expect(session?.consumed_by_update_id).toBe("88001");
     expect(job).toEqual({
       archive_destination: "identity_archive", archive_kind: "identity_document",
       source_telegram_file_id: "telegram-file-id-test", source_file_size_bytes: 2048,
