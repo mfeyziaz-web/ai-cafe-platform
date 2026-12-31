@@ -119,6 +119,73 @@ describe("D1 integration: interactive outbox lifecycle", () => {
     expect(await claimNextInteractiveOutboxOperation(db, { now })).toBeNull();
   });
 
+  it("serializes edits to the same Telegram message until the earlier edit is definitively sent", async () => {
+    await insertEdit("interactive_lifecycle_order_a", "2026-12-29T01:00:00.000Z");
+    await insertEdit("interactive_lifecycle_order_b", "2026-12-29T01:00:01.000Z");
+
+    const first = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_008",
+    });
+    expect(first?.id).toBe("interactive_lifecycle_order_a");
+
+    // A later edit to the same message must wait while the first is sending.
+    expect(await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_009",
+    })).toBeNull();
+
+    expect(await markInteractiveOutboxSent(
+      db, first!.id, first!.lease_token, { now },
+    )).toBe(true);
+
+    const second = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_010",
+    });
+    expect(second?.id).toBe("interactive_lifecycle_order_b");
+  });
+
+  it("preserves insertion order when edits share the same timestamp", async () => {
+    await insertEdit("interactive_lifecycle_same_time_a", now);
+    await insertEdit("interactive_lifecycle_same_time_b", now);
+
+    const first = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_013",
+    });
+    expect(first?.id).toBe("interactive_lifecycle_same_time_a");
+    expect(await markInteractiveOutboxSent(
+      db, first!.id, first!.lease_token, { now },
+    )).toBe(true);
+
+    const second = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_014",
+    });
+    expect(second?.id).toBe("interactive_lifecycle_same_time_b");
+  });
+
+  it("does not bypass an earlier edit with an ambiguous delivery outcome", async () => {
+    await insertEdit("interactive_lifecycle_unknown_a", "2026-12-29T01:00:00.000Z");
+    await insertEdit("interactive_lifecycle_unknown_b", "2026-12-29T01:00:01.000Z");
+
+    const first = await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_011",
+    });
+    expect(first?.id).toBe("interactive_lifecycle_unknown_a");
+    expect(await markInteractiveOutboxUnknown(
+      db, first!.id, first!.lease_token, "ambiguous_result", { now },
+    )).toBe(true);
+
+    // Unknown means Telegram may already have applied the edit; preserve order.
+    expect(await claimNextInteractiveOutboxOperation(db, {
+      now,
+      leaseToken: "interactive_lease_token_012",
+    })).toBeNull();
+  });
+
   it("fences stale lease tokens and marks a definitive success", async () => {
     await insertEdit("interactive_lifecycle_fence");
     const claimed = await claimNextInteractiveOutboxOperation(db, {

@@ -106,6 +106,22 @@ export function createTelegramInteractiveTransport(
       );
     },
 
+    sendMessage(input) {
+      if (!MESSAGE_ID_PATTERN.test(input.chatId) ||
+          typeof input.text !== "string" || input.text.length < 1 || input.text.length > 4096) {
+        return Promise.resolve({ status: "permanent_failure", errorCode: "telegram_invalid_target" });
+      }
+      return call(
+        "sendMessage",
+        { chat_id: input.chatId, text: input.text, disable_web_page_preview: true },
+        (value) => {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+          const messageId = (value as Record<string, unknown>).message_id;
+          return typeof messageId === "number" && Number.isSafeInteger(messageId) && messageId > 0;
+        },
+      );
+    },
+
     editMessageText(input) {
       if (!MESSAGE_ID_PATTERN.test(input.chatId) || !MESSAGE_ID_PATTERN.test(input.messageId) ||
           typeof input.text !== "string" || input.text.length < 1 || input.text.length > 4096 ||

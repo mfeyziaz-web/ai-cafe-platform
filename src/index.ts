@@ -2,9 +2,13 @@ import { processInboxBatch } from "./inbox-runner";
 import { recoverExpiredOutboxBatch } from "./outbox";
 import { createStartRegistrationHandler } from "./start-registration";
 import { createSpecialistCategoryCallbackHandler } from "./specialist-category-callback";
+import { createInteractiveOutboxReviewHandler } from "./interactive-outbox-review-command";
+import { createListUnknownOutboxHandler } from "./list-unknown-outbox-command";
 import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-delivery";
 import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
+import { recoverExpiredInteractiveOutboxBatch } from "./interactive-outbox";
+import { createTelegramFileIntakeHandler } from "./telegram-file-intake-handler";
 
 export interface Env {
   DB?: D1Database;
@@ -77,11 +81,22 @@ const worker = {
     // Expired sends are ambiguous: recover them to 'unknown', never back to 'pending'.
     // This performs only D1 state maintenance and does not contact Telegram.
     await recoverExpiredOutboxBatch(env.DB, { maxBatchSize: 10 });
+    // Interactive sends are also ambiguous after a worker crash; expire them to
+    // unknown so they can be reviewed and are never silently stuck in sending.
+    await recoverExpiredInteractiveOutboxBatch(env.DB, { maxBatchSize: 10 });
 
     await processInboxBatch(env.DB, {
       maxBatchSize: 10,
       handlers: {
-        message: createStartRegistrationHandler(env.DB),
+        message: async (update, context) => {
+          const registration = await createStartRegistrationHandler(env.DB!)(update, context);
+          if (registration.domainEffects.length) return registration;
+          const review = await createInteractiveOutboxReviewHandler(env.DB!)(update, context);
+          if (review.domainEffects.length) return review;
+          const unknownOutbox = await createListUnknownOutboxHandler(env.DB!)(update, context);
+          if (unknownOutbox.domainEffects.length) return unknownOutbox;
+          return createTelegramFileIntakeHandler(env.DB!)(update, context);
+        },
         callback_query: createSpecialistCategoryCallbackHandler(env.DB),
       },
     });

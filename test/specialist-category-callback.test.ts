@@ -21,7 +21,24 @@ describe("specialist category Telegram callback parsing", () => {
       status: "action",
       action: "add",
       categoryId,
+      page: 0,
       telegramUserId: "123456",
+      callbackQueryId: "callback_1",
+      telegramMessageId: "10",
+    });
+  });
+
+  it("preserves the current page when a category is selected", () => {
+    expect(parseSpecialistCategoryCallback(update({
+      data: `sc1:add:${categoryId}:12`,
+    }))).toEqual({
+      status: "action",
+      action: "add",
+      categoryId,
+      page: 12,
+      telegramUserId: "123456",
+      callbackQueryId: "callback_1",
+      telegramMessageId: "10",
     });
   });
 
@@ -32,8 +49,21 @@ describe("specialist category Telegram callback parsing", () => {
       status: "action",
       action: "remove",
       categoryId,
+      page: 0,
       telegramUserId: "123456",
+      callbackQueryId: "callback_1",
+      telegramMessageId: "10",
     });
+  });
+
+  it("requires valid callback and message targets for add/remove actions", () => {
+    expect(parseSpecialistCategoryCallback(update({ id: "" }))).toEqual({ status: "ignore" });
+    expect(parseSpecialistCategoryCallback(update({
+      message: { chat: { id: 123456, type: "private" } },
+    }))).toEqual({ status: "ignore" });
+    expect(parseSpecialistCategoryCallback(update({
+      message: { message_id: 0, chat: { id: 123456, type: "private" } },
+    }))).toEqual({ status: "ignore" });
   });
 
   it("accepts page navigation with validated callback and message targets", () => {
@@ -81,7 +111,7 @@ describe("specialist category Telegram callback parsing", () => {
 
   it("does not accept user identity embedded in callback data", () => {
     expect(parseSpecialistCategoryCallback(update({
-      data: "sc1:add:category_123:999",
+      data: "sc1:add:category_123:999:unexpected",
     }))).toEqual({ status: "ignore" });
   });
 });
