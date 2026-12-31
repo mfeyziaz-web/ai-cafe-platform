@@ -8,7 +8,7 @@ const prefix = "file_route_it_";
 const stamp = "2026-12-29T10:00:00.000Z";
 
 async function cleanup() {
-  await db.prepare("DELETE FROM telegram_archive_transfer_jobs WHERE id LIKE ?").bind(prefix + "%").run();
+  await db.prepare("DELETE FROM telegram_archive_transfer_jobs WHERE idempotency_key LIKE 'file_intake_880%'").run();
   await db.prepare("DELETE FROM telegram_file_intake_sessions WHERE id LIKE ?").bind(prefix + "%").run();
   await db.prepare("DELETE FROM identity_verifications WHERE id LIKE ?").bind(prefix + "%").run();
   await db.prepare("DELETE FROM user_roles WHERE user_id LIKE ?").bind(prefix + "%").run();
