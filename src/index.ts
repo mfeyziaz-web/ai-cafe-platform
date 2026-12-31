@@ -8,6 +8,7 @@ import { deliverNextInteractiveOutboxOperation } from "./interactive-outbox-deli
 import { runInteractiveOutboxBatch, runInteractiveOutboxIfConfigured } from "./interactive-outbox-scheduler";
 import { createTelegramInteractiveTransport } from "./telegram-interactive-transport";
 import { recoverExpiredInteractiveOutboxBatch } from "./interactive-outbox";
+import { createTelegramFileIntakeHandler } from "./telegram-file-intake-handler";
 
 export interface Env {
   DB?: D1Database;
@@ -92,7 +93,9 @@ const worker = {
           if (registration.domainEffects.length) return registration;
           const review = await createInteractiveOutboxReviewHandler(env.DB!)(update, context);
           if (review.domainEffects.length) return review;
-          return createListUnknownOutboxHandler(env.DB!)(update, context);
+          const unknownOutbox = await createListUnknownOutboxHandler(env.DB!)(update, context);
+          if (unknownOutbox.domainEffects.length) return unknownOutbox;
+          return createTelegramFileIntakeHandler(env.DB!)(update, context);
         },
         callback_query: createSpecialistCategoryCallbackHandler(env.DB),
       },
